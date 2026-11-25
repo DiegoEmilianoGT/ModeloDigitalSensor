@@ -1,0 +1,11 @@
+[Unit]
+Description=Corre comparacion.py y graficas.py
+Wants=network-online.target
+After=network-online.target actualizar-dataset.service
+
+[Service]
+Type=oneshot
+User=TOTO
+WorkingDirectory=/home/TOTO/DGTIC-RedAislada/RED-SENSORES/bme280-esp32c3/analisis
+ExecStart=/usr/bin/python3 /home/TOTO/DGTIC-RedAislada/RED-SENSORES/bme280-esp32c3/analisis/comparacion.py
+ExecStart=/usr/bin/python3 /home/TOTO/DGTIC-RedAislada/RED-SENSORES/bme280-esp32c3/analisis/graficas.py

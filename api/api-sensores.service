@@ -1,0 +1,18 @@
+[Unit]
+Description=API REST de consulta de los sensores
+Wants=network-online.target
+After=network-online.target prometheus.service
+
+[Service]
+Type=simple
+User=TOTO
+WorkingDirectory=/home/TOTO/DGTIC-RedAislada/RED-SENSORES/bme280-esp32c3/api
+Environment=PYTHONNOUSERSITE=1
+Environment=PYTHONPATH=/home/TOTO/DGTIC-RedAislada/RED-SENSORES/bme280-esp32c3/api/.venv/lib/python3.9/site-packages
+ExecStart=/usr/bin/python3 -m uvicorn servidor:app --host 0.0.0.0 --port 8000
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+

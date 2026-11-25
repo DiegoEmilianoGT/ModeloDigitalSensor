@@ -1,0 +1,14 @@
+[Unit]
+Description=LED de alerta en los nodos segun las alertas de Prometheus
+Wants=network-online.target
+After=network-online.target prometheus.service
+
+[Service]
+Type=simple
+User=TOTO
+ExecStart=/usr/bin/python3 -u /home/TOTO/DGTIC-RedAislada/RED-SENSORES/bme280-esp32c3/prometheus/led_alertas.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

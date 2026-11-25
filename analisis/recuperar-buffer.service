@@ -1,0 +1,10 @@
+[Unit]
+Description=Recupera el buffer local de los nodos que estuvieron sin WiFi
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=TOTO
+WorkingDirectory=/home/TOTO/DGTIC-RedAislada/RED-SENSORES/bme280-esp32c3/analisis
+ExecStart=/usr/bin/python3 /home/TOTO/DGTIC-RedAislada/RED-SENSORES/bme280-esp32c3/analisis/recuperar_buffer.py
