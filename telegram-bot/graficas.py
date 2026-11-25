@@ -45,7 +45,7 @@ def generar_grafica(clave, rango):
     nombre, unidad, consulta = GRAFICAS[clave]
     fin = time.time()
     paso = paso_de(rango)
-    series = prom.rango(consulta, fin - RANGOS[rango], fin, paso)
+    series = prom.unir_instancias(prom.rango(consulta, fin - RANGOS[rango], fin, paso))
     if not series:
         return None, []
 

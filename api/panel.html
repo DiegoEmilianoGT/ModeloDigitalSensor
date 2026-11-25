@@ -1,0 +1,853 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Red de sensores</title>
+<style>
+:root{
+  color-scheme:light dark;
+  --plano:#f9f9f7;--sup:#fcfcfb;--tinta:#0b0b0b;--tinta2:#52514e;--tenue:#898781;
+  --borde:rgba(11,11,11,.10);--rejilla:#e1e0d9;--eje:#c3c2b7;--acento:#2a78d6;--lavado:rgba(11,11,11,.06);
+  --bien:#0ca30c;--aviso:#fab219;--critico:#d03b3b;
+  /* un color por nodo, siempre en este orden */
+  --s1:#2a78d6;--s2:#eb6834;--s3:#1baf7a;--s4:#eda100;--s5:#e87ba4;--s6:#008300;--s7:#6250d6;--s8:#e34948;--otros:#898781;
+}
+@media (prefers-color-scheme:dark){:root{
+  --plano:#0d0d0d;--sup:#1a1a19;--tinta:#f0efec;--tinta2:#c3c2b7;
+  --borde:rgba(255,255,255,.10);--rejilla:#2c2c2a;--eje:#383835;--acento:#3987e5;--lavado:rgba(255,255,255,.08);
+  --s1:#3987e5;--s2:#d95926;--s3:#199e70;--s4:#c98500;--s5:#d55181;--s6:#008300;--s7:#9085e9;--s8:#e66767;
+}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--plano);color:var(--tinta);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1100px;margin:0 auto;padding:20px 16px 40px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-bottom:16px}
+header div{flex:1 1 260px}
+h1{font-size:1.35rem;margin:0}
+h2{font-size:1rem;margin:24px 0 10px}
+p{margin:0}
+a{color:var(--acento)}
+.sub{color:var(--tinta2);font-size:.85rem}
+.tarjeta{background:var(--sup);border:1px solid var(--borde);border-radius:10px;padding:14px 16px}
+.estado{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border:1px solid var(--borde);
+  border-radius:999px;background:var(--sup);font-size:.8rem;font-weight:400;white-space:nowrap}
+.estado i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--tenue)}
+.bien i{background:var(--bien)}
+.mal i{background:var(--critico);border-radius:1px}
+.aviso i{width:10px;height:9px;border-radius:0;background:var(--aviso);clip-path:polygon(50% 0,100% 100%,0 100%)}
+.viejo #alertas,.viejo #nodos{opacity:.5}
+
+.alertas{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.alertas li{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
+.alertas b{font-weight:600}
+.alertas .detalle{color:var(--tinta2);font-size:.85rem}
+
+.nodos{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px}
+.cab{display:flex;justify-content:space-between;align-items:center;gap:8px}
+h3{display:flex;align-items:center;gap:8px;margin:0;font-size:1rem}
+.id{margin:2px 0 10px;color:var(--tinta2);font-size:.8rem;overflow-wrap:anywhere}
+.sensor{display:flex;align-items:center;gap:6px;margin:10px 0 2px;color:var(--tinta2);font-size:.75rem}
+.lecturas{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.rot{color:var(--tinta2);font-size:.75rem}
+.val{font-size:1.35rem;font-weight:600;line-height:1.2}
+.val small{margin-left:3px;color:var(--tinta2);font-size:.8rem;font-weight:400}
+.derivadas{margin-top:8px;padding-top:8px;border-top:1px solid var(--rejilla)}
+.derivadas>div{display:flex;flex-direction:column;justify-content:space-between}
+.derivadas .val{font-size:1rem}
+.nodo>a{display:block;width:fit-content;margin-top:10px;font-size:.8rem}
+
+.filtros{display:flex;flex-wrap:wrap;gap:8px 16px;margin-bottom:10px}
+.grupo{display:inline-flex;overflow:hidden;border:1px solid var(--borde);border-radius:8px;background:var(--sup)}
+.grupo button{padding:6px 12px;border:0;background:none;color:var(--tinta2);font:inherit;font-size:.85rem;cursor:pointer}
+.grupo button+button{border-left:1px solid var(--borde)}
+.grupo button:hover{background:var(--lavado)}
+.grupo button[aria-pressed=true]{background:var(--tinta);color:var(--sup)}
+
+figure{margin:0}
+figcaption{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;margin-bottom:8px}
+figcaption span{color:var(--tinta2);font-size:.85rem}
+.lienzo{position:relative;border-radius:4px;transition:opacity .15s}
+.lienzo:focus-visible{outline:2px solid var(--acento);outline-offset:3px}
+.cargando .lienzo{opacity:.5}
+#grafica{display:block;width:100%;overflow:visible;touch-action:pan-y}
+.lienzo text{fill:var(--tenue);font-size:11px;font-variant-numeric:tabular-nums}
+.lienzo text.fin{fill:var(--tinta);font-size:12px}
+.lienzo text.vacio{fill:var(--tinta2);font-size:14px}
+.globo{position:absolute;top:4px;z-index:2;min-width:150px;padding:8px 10px;border:1px solid var(--borde);border-radius:8px;
+  background:var(--sup);box-shadow:0 4px 14px rgba(0,0,0,.14);font-size:.8rem;pointer-events:none}
+.globo .hora{margin-bottom:4px;color:var(--tinta2)}
+.globo .fila{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.globo b{min-width:3.4em;text-align:right;font-variant-numeric:tabular-nums}
+.globo .fila span{color:var(--tinta2)}
+
+.tabla{overflow-x:auto;margin-top:10px}
+table{width:100%;border-collapse:collapse;font-size:.85rem}
+th,td{padding:5px 8px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+th:first-child,td:first-child{text-align:left}
+thead th{position:sticky;top:0;border-bottom:1px solid var(--rejilla);background:var(--sup);color:var(--tinta2);font-weight:400}
+tbody tr+tr td{border-top:1px solid var(--rejilla)}
+#leyenda td:first-child{white-space:normal}
+.serie{display:inline-flex;align-items:center;gap:8px;margin:-2px -6px;padding:2px 6px;border:0;border-radius:6px;
+  background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.serie svg{flex:none}
+.serie:hover{background:var(--lavado)}
+.oculta{opacity:.45}
+.enlace{margin-top:10px;padding:0;border:0;background:none;color:var(--acento);font:inherit;font-size:.85rem;
+  text-decoration:underline;cursor:pointer}
+#datos{max-height:320px;overflow:auto;scrollbar-color:var(--tenue) transparent;scrollbar-width:thin}
+@media (max-width:520px){th,td{padding:5px}}
+footer{margin-top:20px;color:var(--tinta2);font-size:.8rem}
+
+.claves{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:6px;color:var(--tinta2);font-size:.8rem}
+.claves span{display:inline-flex;align-items:center;gap:6px}
+.gemelos{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(440px,100%),1fr));gap:12px;margin-top:10px}
+.cifras{margin:2px 0 8px;color:var(--tinta2);font-size:.8rem}
+.plano{display:block;width:100%;overflow:visible;touch-action:pan-y}
+.episodios{margin-top:8px;color:var(--tinta2);font-size:.8rem}
+#croquis{display:block;width:100%;overflow:visible}
+#croquis text.rotulo{fill:var(--tinta2)}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div>
+    <h1>Red de sensores</h1>
+    <p class="sub">Condiciones de la sala con valores calibrados · se actualiza cada 10 s</p>
+  </div>
+  <span class="estado" id="conexion"><i></i><span>Cargando…</span></span>
+</header>
+
+<section class="tarjeta" id="alertas" aria-live="polite"><p class="sub">Consultando alertas…</p></section>
+
+<h2>Nodos</h2>
+<div class="nodos" id="nodos"></div>
+
+<section id="gemelo" hidden>
+<h2>Gemelo térmico</h2>
+<p class="sub" id="gemelo-nota"></p>
+<div class="claves" id="gemelo-claves" hidden>
+  <span><svg width="20" height="8" aria-hidden="true"><line x1="1" y1="4" x2="19" y2="4" stroke="var(--tinta)" stroke-width="2"/></svg>Medido (en el color del nodo)</span>
+  <span><svg width="20" height="8" aria-hidden="true"><line x1="1" y1="4" x2="19" y2="4" stroke="var(--tenue)" stroke-width="1.5"/></svg>Previsto 2 h antes</span>
+  <span><svg width="20" height="10" aria-hidden="true"><rect x="1" y="1" width="18" height="8" fill="var(--lavado)" stroke="var(--borde)"/></svg>Tolerancia</span>
+  <span><svg width="20" height="8" aria-hidden="true"><line x1="1" y1="4" x2="19" y2="4" stroke="var(--tenue)" stroke-width="1.5" stroke-dasharray="4 3"/></svg>Pronóstico</span>
+  <span><svg width="10" height="10" aria-hidden="true"><circle cx="5" cy="5" r="3.5" fill="var(--critico)"/></svg>Anómalo</span>
+</div>
+<div class="gemelos" id="gemelos"></div>
+</section>
+
+<h2>Historial</h2>
+<div class="filtros">
+  <div class="grupo" id="medidas" role="group" aria-label="Medida"></div>
+  <div class="grupo" id="rangos" role="group" aria-label="Periodo"></div>
+</div>
+<figure class="tarjeta" id="figura">
+  <figcaption id="titulo"><span>Cargando el historial…</span></figcaption>
+  <div class="lienzo" id="lienzo" tabindex="0">
+    <svg id="grafica" role="img" height="300"></svg>
+    <div class="globo" id="globo" hidden></div>
+  </div>
+  <div class="tabla">
+    <table>
+      <thead><tr><th>Serie</th><th>Último</th><th>Mín</th><th>Máx</th><th>Media</th></tr></thead>
+      <tbody id="leyenda"></tbody>
+    </table>
+  </div>
+  <button class="enlace" id="ver-tabla" type="button" aria-expanded="false">Ver los datos en tabla</button>
+  <div class="tabla" id="datos" hidden></div>
+</figure>
+
+<section id="sala" hidden>
+<h2>Plano de la sala</h2>
+<figure class="tarjeta">
+  <figcaption id="sala-titulo"></figcaption>
+  <div class="lienzo"><svg id="croquis" role="img"></svg></div>
+  <p class="episodios" id="sala-nota"></p>
+</figure>
+</section>
+
+<footer>
+  Los valores se muestran calibrados con el offset actual de cada sensor. El punto de rocío, la humedad absoluta
+  y la razón de humedad se calculan con la fórmula de Magnus; el DHT22 usa la presión media de los BME280. Pulsa una serie de la tabla para ocultarla o mostrarla;
+  en la gráfica, las flechas ← → recorren los puntos. <a id="docs" href="docs">Documentación de la API</a>
+</footer>
+</main>
+
+<script>
+const SVG = 'http://www.w3.org/2000/svg';
+const MEDIDAS = {temperatura: ['Temperatura', '°C'], humedad: ['Humedad', '%'], presion: ['Presión', 'hPa']};
+const DERIVADAS = {punto_rocio: ['Punto de rocío', '°C'], humedad_absoluta: ['Hum. absoluta', 'g/m³'], razon_humedad: ['Razón de humedad', 'g/kg']};
+// clave: [boton, titulo, segundos]
+const RANGOS = {
+  '1h': ['1 h', 'última hora', 3600], '6h': ['6 h', 'últimas 6 h', 21600], '24h': ['24 h', 'últimas 24 h', 86400],
+  '7d': ['7 días', 'últimos 7 días', 604800], '30d': ['30 días', 'últimos 30 días', 2592000],
+};
+const PASOS_X = [300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400, 172800, 432000, 604800].map(s => s * 1000);
+const COLORES = 8;
+const fmtHora = new Intl.DateTimeFormat('es', {hour: '2-digit', minute: '2-digit', hourCycle: 'h23'});
+const fmtReloj = new Intl.DateTimeFormat('es', {hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'});
+const fmtDia = new Intl.DateTimeFormat('es', {day: 'numeric', month: 'short'});
+const fmtFecha = new Intl.DateTimeFormat('es', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'});
+const $ = id => document.getElementById(id);
+// orden: nodos en el orden en que reciben color; una vez asignado, el color de un nodo no cambia
+const estado = {medida: 'temperatura', rango: '24h', ocultas: new Set(), orden: [], historial: null, vista: null, cursor: -1, tabla: false, ancho: 0};
+
+function el(tag, clase, texto) {
+  const e = document.createElement(tag);
+  if (clase) e.className = clase;
+  if (texto != null) e.textContent = texto;
+  return e;
+}
+
+function svg(tag, attrs, texto) {
+  const e = document.createElementNS(SVG, tag);
+  for (const k in attrs) if (attrs[k] != null) e.setAttribute(k, attrs[k]);
+  if (texto != null) e.textContent = texto;
+  return e;
+}
+
+function pildora(clase, texto) {
+  const p = el('span', 'estado ' + clase);
+  p.append(el('i'), el('span', '', texto));
+  return p;
+}
+
+// bme280_esp32c3_01 -> BME280 #1
+function corto(nodo) {
+  const m = /^([a-z0-9]+)_[a-z0-9]+_(\d+)$/.exec(nodo);
+  return m ? `${m[1].toUpperCase()} #${+m[2]}` : nodo;
+}
+
+function color(nodo) {
+  let i = estado.orden.indexOf(nodo);
+  if (i < 0) i = estado.orden.push(nodo) - 1;
+  return i < COLORES ? `var(--s${i + 1})` : 'var(--otros)';
+}
+
+// muestra de la linea de una serie: color del nodo, punteada si es del DHT22
+function trazo(nodo, sensor) {
+  const s = svg('svg', {width: 20, height: 8, 'aria-hidden': 'true'});
+  s.append(svg('line', {x1: 1, y1: 4, x2: 19, y2: 4, stroke: color(nodo), 'stroke-width': 2, 'stroke-dasharray': sensor === 'dht22' ? '5 3' : null}));
+  return s;
+}
+
+// Direccion del servidor en la red, para cuando esta pagina no la sirve la propia API (por ejemplo,
+// el archivo abierto en otra computadora). Si el servidor cambia de IP hay que actualizarla aqui,
+// o abrir la pagina con ?api=http://IP:8000/
+const SERVIDOR_API = 'http://192.168.2.2:8000/';
+// donde se busca la API, en orden: la indicada a mano, la que sirve esta pagina, el servidor y esta maquina
+const CANDIDATAS = [...new Set(
+  [new URLSearchParams(location.search).get('api'), '', SERVIDOR_API, `http://${location.hostname || 'localhost'}:8000/`]
+    .filter(base => base != null).map(base => base && !base.endsWith('/') ? base + '/' : base))];
+let api = null;  // null: todavia no se sabe cual responde
+
+async function buscarApi() {
+  for (const candidata of CANDIDATAS) {
+    try {
+      const r = await fetch(candidata + 'api/salud', {cache: 'no-store'}), cuerpo = await r.json();
+      if (cuerpo.api === 'ok' || r.status === 503) {  // 503: la API contesta aunque Prometheus no
+        api = candidata;
+        $('docs').href = api + 'docs';
+        return;
+      }
+    } catch (e) { /* ahi no esta: se prueba la siguiente */ }
+  }
+}
+
+async function pedir(ruta) {
+  const r = await fetch((api || '') + ruta, {cache: 'no-store'});
+  if (!r.ok) throw new Error(ruta + ': ' + r.status);
+  return r.json();
+}
+
+// ---------- alertas y nodos
+
+function tituloAlerta(nombre) {
+  const t = nombre.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+function pintarAlertas(alertas) {
+  if (!alertas.length) {
+    $('alertas').replaceChildren(pildora('bien', 'Sin alertas activas'));
+    return;
+  }
+  const lista = el('ul', 'alertas');
+  alertas.sort((a, b) => (a.estado === 'firing' ? 0 : 1) - (b.estado === 'firing' ? 0 : 1));
+  for (const a of alertas) {
+    const fila = el('li'), activa = a.estado === 'firing', critica = a.severidad === 'critical', nodo = a.nodo || '?';
+    fila.append(pildora(activa ? (critica ? 'mal' : 'aviso') : '', activa ? (critica ? 'Crítica' : 'Alerta') : 'Pendiente'));
+    const sensor = a.sensor && !nodo.startsWith(a.sensor) ? ' ' + a.sensor.toUpperCase() : '';
+    fila.append(el('b', '', `${tituloAlerta(a.alerta || 'Alerta')} · ${corto(nodo)}${sensor}`));
+    const desde = a.desde ? 'desde ' + fmtFecha.format(new Date(a.desde.replace(/(\.\d{3})\d+/, '$1'))) : '';
+    fila.append(el('span', 'detalle', [a.resumen, desde].filter(Boolean).join(' · ')));
+    lista.append(fila);
+  }
+  $('alertas').replaceChildren(lista);
+}
+
+function filaDeValores(clase, valores, nombres) {
+  const fila = el('div', clase);
+  for (const m in nombres) {
+    if (!(m in valores)) continue;
+    const celda = el('div'), valor = el('div', 'val', valores[m].toFixed(1));
+    valor.append(el('small', '', nombres[m][1]));
+    celda.append(el('div', 'rot', nombres[m][0]), valor);
+    fila.append(celda);
+  }
+  return fila;
+}
+
+function tarjetaNodo(n) {
+  const tarjeta = el('article', 'tarjeta nodo'), cab = el('div', 'cab'), nombre = el('h3');
+  const sensores = n.sensores.length ? n.sensores : Object.keys(n.lecturas);
+  nombre.append(trazo(n.nodo, sensores.length === 1 ? sensores[0] : null), el('span', '', corto(n.nodo)));
+  cab.append(nombre, pildora(n.en_linea ? 'bien' : 'mal', n.en_linea ? 'En línea' : 'Sin respuesta'));
+  const ip = (n.direccion || '').replace(/:80$/, '');
+  const senal = n.en_linea && n.rssi != null ? `WiFi ${n.rssi} dBm` : null;
+  const id = el('p', 'id', n.nodo);
+  id.append(el('br'), [ip, senal].filter(Boolean).join(' · '));
+  tarjeta.append(cab, id);
+
+  if (!sensores.length) tarjeta.append(el('p', 'sub', 'Sin lecturas mientras el nodo no responda.'));
+  for (const sensor of sensores) {
+    if (sensores.length > 1) {
+      const rotulo = el('div', 'sensor');
+      rotulo.append(trazo(n.nodo, sensor), el('span', '', sensor.toUpperCase()));
+      tarjeta.append(rotulo);
+    }
+    const lectura = n.lecturas[sensor];
+    if (!lectura) {
+      tarjeta.append(pildora('mal', 'Sin lectura válida'));
+      continue;
+    }
+    tarjeta.append(filaDeValores('lecturas', lectura, MEDIDAS));
+    const derivadas = n.derivadas && n.derivadas[sensor];
+    if (derivadas) tarjeta.append(filaDeValores('lecturas derivadas', derivadas, DERIVADAS));
+  }
+  if (n.direccion) {
+    const enlace = el('a', '', 'Abrir la página del nodo');
+    enlace.href = `http://${n.direccion}/`;
+    enlace.target = '_blank';
+    enlace.rel = 'noopener';
+    tarjeta.append(enlace);
+  }
+  return tarjeta;
+}
+
+async function cargarEstado() {
+  try {
+    if (api === null) await buscarApi();
+    const [nodos, alertas] = await Promise.all([pedir('api/nodos'), pedir('api/alertas')]);
+    nodos.forEach(n => color(n.nodo));
+    $('nodos').replaceChildren(...(nodos.length ? nodos.map(tarjetaNodo) : [el('p', 'sub', 'Prometheus todavía no conoce ningún nodo.')]));
+    pintarAlertas(alertas);
+    $('conexion').replaceWith(Object.assign(pildora('bien', 'Actualizado ' + fmtReloj.format(new Date())), {id: 'conexion'}));
+    document.body.className = '';
+  } catch (e) {
+    $('conexion').replaceWith(Object.assign(pildora('mal', 'La API o Prometheus no responden'), {id: 'conexion'}));
+    document.body.className = 'viejo';  // lo ultimo que se supo queda a la vista, atenuado
+    api = null;  // en el siguiente intento se vuelve a buscar
+    if (!$('nodos').children.length) $('alertas').replaceChildren(el('p', 'sub',
+      `Todavía no hay datos: se reintenta cada 10 s. La dirección del panel en la red es ${SERVIDOR_API}`));
+  }
+}
+
+// ---------- historial
+
+function preparar(h) {
+  const series = h.series.filter(s => s.valores.length).map(s => ({
+    clave: s.nodo + '|' + s.sensor, nodo: s.nodo, sensor: s.sensor,
+    nombre: corto(s.nodo) + (s.nodo.startsWith(s.sensor) ? '' : ' · ' + s.sensor.toUpperCase()),
+    t: s.valores.map(p => Date.parse(p[0])), v: s.valores.map(p => p[1]),
+  }));
+  series.forEach(s => color(s.nodo));
+  series.sort((a, b) => estado.orden.indexOf(a.nodo) - estado.orden.indexOf(b.nodo) || (a.sensor < b.sensor ? -1 : 1));
+  for (const s of series) {
+    s.mapa = new Map(s.t.map((t, i) => [t, s.v[i]]));
+    s.min = Math.min(...s.v);
+    s.max = Math.max(...s.v);
+    s.media = s.v.reduce((a, b) => a + b, 0) / s.v.length;
+  }
+  return {series, desde: Date.parse(h.desde), hasta: Date.parse(h.hasta), paso: h.paso * 1000, medida: h.medida, unidad: h.unidad};
+}
+
+function marcasY(min, max, cuantas) {
+  if (max - min < 1e-9) { min -= 0.5; max += 0.5; }
+  const bruto = (max - min) / cuantas, potencia = 10 ** Math.floor(Math.log10(bruto)), f = bruto / potencia;
+  const paso = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * potencia;
+  const ini = Math.floor(min / paso) * paso, fin = Math.ceil(max / paso) * paso;
+  const dec = Math.max(0, -Math.floor(Math.log10(paso) + 1e-9));
+  const vals = [];
+  for (let i = 0; ini + i * paso <= fin + paso / 2; i++) vals.push(+(ini + i * paso).toFixed(dec));
+  return {ini, fin, dec, vals};
+}
+
+function marcasX(desde, hasta, maximo) {
+  const paso = PASOS_X.find(p => (hasta - desde) / p <= maximo) || PASOS_X[PASOS_X.length - 1];
+  const base = new Date(desde);
+  base.setHours(0, 0, 0, 0);  // las marcas caen en horas redondas de la hora local
+  const marcas = [];
+  for (let t = base.getTime(); t <= hasta; t += paso) if (t >= desde) marcas.push(t);
+  return {paso, marcas};
+}
+
+function masCercano(lista, t) {
+  let a = 0, b = lista.length - 1;
+  while (b - a > 1) {
+    const c = (a + b) >> 1;
+    if (lista[c] < t) a = c; else b = c;
+  }
+  return t - lista[a] <= lista[b] - t ? a : b;
+}
+
+// conservarCursor: al refrescar los mismos datos, el cursor sigue en la hora que el usuario estaba viendo
+function dibujar(conservarCursor) {
+  const h = estado.historial, grafica = $('grafica');
+  if (!h) return;
+  const ancho = estado.ancho = $('lienzo').clientWidth, alto = ancho < 520 ? 240 : 300;
+  const horaCursor = conservarCursor && estado.vista && estado.cursor >= 0 ? estado.vista.tiempos[estado.cursor] : null;
+  grafica.setAttribute('height', alto);
+  grafica.replaceChildren();
+  estado.vista = null;
+  ocultarCursor();
+
+  const visibles = h.series.filter(s => !estado.ocultas.has(s.clave));
+  if (!visibles.length) {
+    const aviso = h.series.length ? 'Todas las series están ocultas' : 'Sin datos en este periodo';
+    grafica.append(svg('text', {x: ancho / 2, y: alto / 2, 'text-anchor': 'middle', class: 'vacio'}, aviso));
+    grafica.setAttribute('aria-label', aviso);
+    return;
+  }
+
+  const my = marcasY(Math.min(...visibles.map(s => s.min)), Math.max(...visibles.map(s => s.max)), alto < 260 ? 4 : 5);
+  const m = {izq: 14 + 6.5 * Math.max(...my.vals.map(v => v.toFixed(my.dec).length)), der: 12, sup: 10, inf: 24};
+  const y = v => m.sup + (alto - m.sup - m.inf) * (1 - (v - my.ini) / (my.fin - my.ini));
+
+  // el valor final se rotula junto a la linea solo si son pocas series y los rotulos no se enciman
+  const hueco = h.paso * 2.5;
+  const alDia = visibles.filter(s => h.hasta - s.t[s.t.length - 1] <= hueco);
+  const finales = alDia.map(s => y(s.v[s.v.length - 1])).sort((a, b) => a - b);
+  const rotular = visibles.length <= 4 && finales.every((v, i) => i === 0 || v - finales[i - 1] >= 14);
+  if (rotular && alDia.length) m.der = 20 + 7 * Math.max(...alDia.map(s => s.v[s.v.length - 1].toFixed(1).length));
+  const x = t => m.izq + (ancho - m.izq - m.der) * (t - h.desde) / (h.hasta - h.desde);
+
+  for (const v of my.vals) {
+    grafica.append(
+      svg('line', {x1: m.izq, x2: ancho - m.der, y1: y(v), y2: y(v), stroke: v === my.ini ? 'var(--eje)' : 'var(--rejilla)'}),
+      svg('text', {x: m.izq - 8, y: y(v) + 4, 'text-anchor': 'end'}, v.toFixed(my.dec)));
+  }
+  const mx = marcasX(h.desde, h.hasta, Math.max(2, Math.floor((ancho - m.izq - m.der) / 90)));
+  for (const t of mx.marcas) {
+    const d = new Date(t), dia = mx.paso >= 86400000 || (d.getHours() === 0 && d.getMinutes() === 0);
+    grafica.append(
+      svg('line', {x1: x(t), x2: x(t), y1: alto - m.inf, y2: alto - m.inf + 4, stroke: 'var(--eje)'}),
+      svg('text', {x: x(t), y: alto - 6, 'text-anchor': 'middle'}, (dia ? fmtDia : fmtHora).format(d)));
+  }
+
+  for (const s of visibles) {
+    let d = '', previo = -Infinity;
+    for (let i = 0; i < s.t.length; i++) {
+      const salto = s.t[i] - previo > hueco;  // sin datos entre medio: la linea se corta
+      d += (salto ? 'M' : 'L') + x(s.t[i]).toFixed(1) + ' ' + y(s.v[i]).toFixed(1) + (salto ? 'h0' : '');
+      previo = s.t[i];
+    }
+    grafica.append(svg('path', {d, fill: 'none', stroke: color(s.nodo), 'stroke-width': 2, 'stroke-linejoin': 'round',
+      'stroke-linecap': 'round', 'stroke-dasharray': s.sensor === 'dht22' ? '6 5' : null}));
+  }
+  for (const s of alDia) {
+    const cx = x(s.t[s.t.length - 1]), valor = s.v[s.v.length - 1];
+    grafica.append(svg('circle', {cx, cy: y(valor), r: 4, fill: color(s.nodo), stroke: 'var(--sup)', 'stroke-width': 2}));
+    if (rotular) grafica.append(svg('text', {x: cx + 9, y: y(valor) + 4, class: 'fin'}, valor.toFixed(1)));
+  }
+
+  const cursor = svg('g', {visibility: 'hidden'}), linea = svg('line', {y1: m.sup, y2: alto - m.inf, stroke: 'var(--tenue)'});
+  cursor.append(linea);
+  const puntos = visibles.map(s => cursor.appendChild(svg('circle', {r: 4, fill: color(s.nodo), stroke: 'var(--sup)', 'stroke-width': 2})));
+  grafica.append(cursor);
+  grafica.setAttribute('aria-label',
+    `${MEDIDAS[h.medida][0]} de ${visibles.length} ${visibles.length === 1 ? 'serie' : 'series'}, ${RANGOS[estado.rango][1]}. Los valores están en la tabla de abajo.`);
+
+  const tiempos = [...new Set(visibles.flatMap(s => s.t))].sort((a, b) => a - b);
+  const aTiempo = px => h.desde + (px - m.izq) / (ancho - m.izq - m.der) * (h.hasta - h.desde);
+  estado.vista = {x, y, ancho, visibles, tiempos, aTiempo, cursor, linea, puntos, unidad: h.unidad};
+  if (horaCursor != null) mostrarCursor(masCercano(tiempos, horaCursor));
+}
+
+function mostrarCursor(i) {
+  const v = estado.vista;
+  if (!v || !v.tiempos.length) return;
+  i = estado.cursor = Math.max(0, Math.min(v.tiempos.length - 1, i));
+  const t = v.tiempos[i], px = v.x(t), globo = $('globo');
+  v.linea.setAttribute('x1', px);
+  v.linea.setAttribute('x2', px);
+  globo.replaceChildren(el('div', 'hora', `${fmtFecha.format(new Date(t))} · ${v.unidad}`));
+  v.visibles.forEach((s, k) => {
+    const valor = s.mapa.get(t), fila = el('div', 'fila');
+    v.puntos[k].setAttribute('visibility', valor == null ? 'hidden' : 'inherit');
+    if (valor != null) {
+      v.puntos[k].setAttribute('cx', px);
+      v.puntos[k].setAttribute('cy', v.y(valor));
+    }
+    fila.append(trazo(s.nodo, s.sensor), el('b', '', valor == null ? '—' : valor.toFixed(1)), el('span', '', s.nombre));
+    globo.append(fila);
+  });
+  v.cursor.setAttribute('visibility', 'visible');
+  globo.hidden = false;
+  const w = globo.offsetWidth;
+  globo.style.left = (px + 14 + w > v.ancho ? Math.max(0, px - 14 - w) : px + 14) + 'px';
+}
+
+function ocultarCursor() {
+  estado.cursor = -1;
+  $('globo').hidden = true;
+  if (estado.vista) estado.vista.cursor.setAttribute('visibility', 'hidden');
+}
+
+function pintarLeyenda() {
+  $('leyenda').replaceChildren(...estado.historial.series.map(s => {
+    const oculta = estado.ocultas.has(s.clave), fila = el('tr', oculta ? 'oculta' : ''), celda = el('td'), boton = el('button', 'serie');
+    boton.type = 'button';
+    boton.title = oculta ? 'Mostrar esta serie' : 'Ocultar esta serie';
+    boton.setAttribute('aria-pressed', !oculta);
+    boton.append(trazo(s.nodo, s.sensor), el('span', '', s.nombre));
+    boton.onclick = () => {
+      if (!estado.ocultas.delete(s.clave)) estado.ocultas.add(s.clave);
+      dibujar();
+      pintarLeyenda();
+    };
+    celda.append(boton);
+    fila.append(celda, ...[s.v[s.v.length - 1], s.min, s.max, s.media].map(v => el('td', '', v.toFixed(1))));
+    return fila;
+  }));
+}
+
+function pintarDatos() {
+  const caja = $('datos'), boton = $('ver-tabla'), h = estado.historial;
+  caja.hidden = !estado.tabla;
+  boton.textContent = estado.tabla ? 'Ocultar la tabla de datos' : 'Ver los datos en tabla';
+  boton.setAttribute('aria-expanded', estado.tabla);
+  if (!estado.tabla || !h) return;
+  const tabla = el('table'), cabeza = el('thead'), cuerpo = el('tbody'), titulos = el('tr'), desplazado = caja.scrollTop;
+  titulos.append(el('th', '', 'Hora'), ...h.series.map(s => el('th', '', `${s.nombre} (${h.unidad})`)));
+  cabeza.append(titulos);
+  const tiempos = [...new Set(h.series.flatMap(s => s.t))].sort((a, b) => b - a);
+  for (const t of tiempos) {
+    const fila = el('tr');
+    fila.append(el('td', '', fmtFecha.format(new Date(t))), ...h.series.map(s => el('td', '', s.mapa.has(t) ? s.mapa.get(t).toFixed(2) : '')));
+    cuerpo.append(fila);
+  }
+  tabla.append(cabeza, cuerpo);
+  caja.replaceChildren(tabla);
+  caja.scrollTop = desplazado;
+}
+
+async function cargarHistorial() {
+  const medida = estado.medida, rango = estado.rango, vigente = () => medida === estado.medida && rango === estado.rango;
+  $('figura').classList.add('cargando');  // mientras llega lo nuevo se conserva lo anterior, atenuado
+  try {
+    const desde = new Date(Date.now() - RANGOS[rango][2] * 1000).toISOString();
+    const h = preparar(await pedir(`api/lecturas?medida=${medida}&desde=${encodeURIComponent(desde)}`));
+    if (!vigente()) return;
+    h.filtro = medida + rango;
+    const refresco = estado.historial && estado.historial.filtro === h.filtro;
+    estado.historial = h;
+    $('titulo').replaceChildren(el('strong', '', `${MEDIDAS[medida][0]} (${h.unidad})`), el('span', '', RANGOS[rango][1]));
+    dibujar(refresco);
+    pintarLeyenda();
+    pintarDatos();
+  } catch (e) {
+    if (vigente()) $('titulo').replaceChildren(el('span', '', 'No se pudo cargar el historial; se reintenta en un minuto.'));
+    if (vigente() && !estado.historial) $('grafica').setAttribute('height', 0);
+  }
+  if (vigente()) $('figura').classList.remove('cargando');
+}
+
+// ---------- gemelo termico: lo medido frente a lo que el modelo previo 2 h antes
+
+function conSigno(v) {
+  const texto = Math.abs(v).toFixed(1);
+  return (texto === '0.0' ? '' : v > 0 ? '+' : '−') + texto;
+}
+
+// tramos seguidos de puntos que tienen el campo (la linea se corta donde falta)
+function camino(puntos, x, y, campo) {
+  let d = '', pluma = false;
+  for (const p of puntos) {
+    if (p[campo] == null) { pluma = false; continue; }
+    d += (pluma ? 'L' : 'M') + x(p.t).toFixed(1) + ' ' + y(p[campo]).toFixed(1) + (pluma ? '' : 'h0');
+    pluma = true;
+  }
+  return d;
+}
+
+function banda(puntos, x, y) {
+  const figuras = [];
+  let tramo = [];
+  for (const p of [...puntos, {}]) {
+    if (p.previsto != null) { tramo.push(p); continue; }
+    if (tramo.length > 1) {
+      const arriba = tramo.map(q => x(q.t).toFixed(1) + ',' + y(q.previsto + q.tol).toFixed(1));
+      const abajo = tramo.map(q => x(q.t).toFixed(1) + ',' + y(q.previsto - q.tol).toFixed(1)).reverse();
+      figuras.push(svg('polygon', {points: [...arriba, ...abajo].join(' '), fill: 'var(--lavado)'}));
+    }
+    tramo = [];
+  }
+  return figuras;
+}
+
+function dibujarGemelo(lienzo, plano, globo, s) {
+  const ancho = lienzo.clientWidth, alto = 190, m = {izq: 34, der: 10, sup: 8, inf: 22};
+  const medidos = s.historial.map(p => ({t: Date.parse(p[0]), medido: p[1], previsto: p[2], tol: p[3], anomalo: p[4]}));
+  const futuros = s.pronostico.map(p => ({t: Date.parse(p[0]), previsto: p[1], tol: p[2]}));
+  const todos = [...medidos, ...futuros];
+  // la escala sigue a las curvas; la banda de tolerancia, que de dia es ancha, se recorta al marco
+  const extremos = todos.flatMap(p => [p.medido, p.previsto]).filter(v => v != null);
+  plano.setAttribute('height', alto);
+  plano.replaceChildren();
+  globo.hidden = true;
+  lienzo.onpointermove = lienzo.onpointerleave = null;
+  if (!extremos.length) {
+    plano.append(svg('text', {x: ancho / 2, y: alto / 2, 'text-anchor': 'middle', class: 'vacio'}, 'Sin datos en las últimas 24 h'));
+    return;
+  }
+  const my = marcasY(Math.min(...extremos) - 0.4, Math.max(...extremos) + 0.4, 4);
+  const desde = todos[0].t, hasta = todos[todos.length - 1].t;
+  const x = t => m.izq + (ancho - m.izq - m.der) * (t - desde) / (hasta - desde);
+  const y = v => m.sup + (alto - m.sup - m.inf) * (1 - (v - my.ini) / (my.fin - my.ini));
+
+  for (const v of my.vals) {
+    plano.append(
+      svg('line', {x1: m.izq, x2: ancho - m.der, y1: y(v), y2: y(v), stroke: v === my.ini ? 'var(--eje)' : 'var(--rejilla)'}),
+      svg('text', {x: m.izq - 6, y: y(v) + 4, 'text-anchor': 'end'}, v.toFixed(my.dec)));
+  }
+  for (const t of marcasX(desde, hasta, Math.max(2, Math.floor((ancho - m.izq - m.der) / 90))).marcas) {
+    const d = new Date(t), dia = d.getHours() === 0 && d.getMinutes() === 0;
+    plano.append(svg('text', {x: x(t), y: alto - 6, 'text-anchor': 'middle'}, (dia ? fmtDia : fmtHora).format(d)));
+  }
+
+  const ahora = medidos[medidos.length - 1];
+  const empalme = ahora.medido == null ? futuros : [{t: ahora.t, previsto: ahora.medido, tol: 0}, ...futuros];
+  const marco = svg('clipPath', {id: `marco-${s.nodo}-${s.sensor}`}), bandas = svg('g', {'clip-path': `url(#marco-${s.nodo}-${s.sensor})`});
+  marco.append(svg('rect', {x: m.izq, y: m.sup, width: ancho - m.izq - m.der, height: alto - m.sup - m.inf}));
+  bandas.append(...banda(medidos, x, y), ...banda(empalme, x, y));
+  plano.append(marco, bandas);
+  plano.append(
+    svg('path', {d: camino(medidos, x, y, 'previsto'), fill: 'none', stroke: 'var(--tenue)', 'stroke-width': 1.5, 'stroke-linejoin': 'round'}),
+    svg('path', {d: camino(empalme, x, y, 'previsto'), fill: 'none', stroke: 'var(--tenue)', 'stroke-width': 1.5, 'stroke-dasharray': '4 3'}),
+    svg('path', {d: camino(medidos, x, y, 'medido'), fill: 'none', stroke: color(s.nodo), 'stroke-width': 2, 'stroke-linejoin': 'round',
+      'stroke-linecap': 'round', 'stroke-dasharray': s.sensor === 'dht22' ? '6 5' : null}));
+  for (const p of medidos) {
+    if (p.anomalo) plano.append(svg('circle', {cx: x(p.t), cy: y(p.medido), r: 3.5, fill: 'var(--critico)', stroke: 'var(--sup)', 'stroke-width': 1.5}));
+  }
+  const anomalos = medidos.filter(p => p.anomalo).length;
+  plano.setAttribute('aria-label', `Temperatura medida y prevista de las últimas 24 h; ${anomalos} puntos fuera de la tolerancia.`);
+
+  const cursor = svg('line', {y1: m.sup, y2: alto - m.inf, stroke: 'var(--tenue)', visibility: 'hidden'});
+  plano.append(cursor);
+  const tiempos = todos.map(p => p.t);
+  lienzo.onpointermove = e => {
+    const px = e.clientX - plano.getBoundingClientRect().left;
+    const p = todos[masCercano(tiempos, desde + (px - m.izq) / (ancho - m.izq - m.der) * (hasta - desde))];
+    cursor.setAttribute('x1', x(p.t));
+    cursor.setAttribute('x2', x(p.t));
+    cursor.setAttribute('visibility', 'visible');
+    const filas = [];
+    if (p.medido != null) filas.push([p.medido.toFixed(1), 'medido']);
+    if (p.previsto != null) filas.push([p.previsto.toFixed(1), p.t > ahora.t ? 'pronóstico' : 'previsto']);
+    if (p.medido != null && p.previsto != null) filas.push([conSigno(p.medido - p.previsto), `diferencia (tolerancia ±${p.tol.toFixed(1)})`]);
+    globo.replaceChildren(el('div', 'hora', `${fmtFecha.format(new Date(p.t))} · °C${p.anomalo ? ' · anómalo' : ''}`));
+    for (const [valor, nombre] of filas) {
+      const fila = el('div', 'fila');
+      fila.append(el('b', '', valor), el('span', '', nombre));
+      globo.append(fila);
+    }
+    globo.hidden = false;
+    const w = globo.offsetWidth;
+    globo.style.left = (x(p.t) + 12 + w > ancho ? Math.max(0, x(p.t) - 12 - w) : x(p.t) + 12) + 'px';
+  };
+  lienzo.onpointerleave = () => {
+    globo.hidden = true;
+    cursor.setAttribute('visibility', 'hidden');
+  };
+}
+
+function tarjetaGemelo(s) {
+  const tarjeta = el('article', 'tarjeta'), cab = el('div', 'cab'), nombre = el('h3');
+  const lienzo = el('div', 'lienzo'), plano = svg('svg', {class: 'plano', role: 'img'}), globo = el('div', 'globo');
+  nombre.append(trazo(s.nodo, s.sensor), el('span', '', corto(s.nodo) + (s.nodo.startsWith(s.sensor) ? '' : ' · ' + s.sensor.toUpperCase())));
+  cab.append(nombre, pildora(...{normal: ['bien', 'Como se esperaba'], anomalia: ['mal', 'Anomalía'], sin_datos: ['', 'Sin datos']}[s.estado]));
+  const ultimo = [...s.historial].reverse().find(p => p[1] != null && p[2] != null);
+  const cifras = ultimo
+    ? `Medido ${ultimo[1].toFixed(1)} °C · previsto ${ultimo[2].toFixed(1)} °C · diferencia ${conSigno(ultimo[1] - ultimo[2])} °C (tolerancia ±${ultimo[3].toFixed(1)})`
+    : 'Sin mediciones recientes para comparar.';
+  const episodios = s.episodios.map(e =>
+    `${fmtHora.format(new Date(e.inicio))}–${fmtHora.format(new Date(e.fin))} (${conSigno(e.desviacion)} °C)`);
+  lienzo.append(plano, globo);
+  tarjeta.append(cab, el('p', 'cifras', cifras), lienzo,
+    el('p', 'episodios', episodios.length ? 'Anomalías en 24 h: ' + episodios.join(', ') : 'Sin anomalías en las últimas 24 h.'));
+  tarjeta.dibujar = () => dibujarGemelo(lienzo, plano, globo, s);
+  return tarjeta;
+}
+
+async function cargarGemelo() {
+  let r;
+  try {
+    r = await fetch((api || '') + 'api/gemelo', {cache: 'no-store'});
+  } catch (e) {
+    return;  // sin conexion: se queda lo que hubiera
+  }
+  $('gemelo').hidden = r.status === 404;  // 404: desactivado
+  $('gemelo-claves').hidden = !r.ok;
+  if (!r.ok) {
+    $('gemelos').replaceChildren();
+    $('gemelo-nota').textContent = 'El modelo térmico todavía no está entrenado (modelo/entrenar.py).';
+    return;
+  }
+  const g = await r.json();
+  g.series.forEach(s => color(s.nodo));
+  $('gemelo-nota').textContent = 'El modelo aprendió cómo se comporta normalmente cada zona. Aquí se compara lo medido con lo que '
+    + `previó ${g.horizonte_min / 60} h antes: si la diferencia sale de la tolerancia de esa hora, es una anomalía. `
+    + `Ajustado el ${fmtFecha.format(new Date(g.entrenado))}.`;
+  estado.gemelos = g.series.map(tarjetaGemelo);
+  $('gemelos').replaceChildren(...estado.gemelos);
+  estado.gemelos.forEach(t => t.dibujar());
+}
+
+// ---------- plano de la sala (modelo/sala.json, en metros con el origen abajo a la izquierda)
+
+function areaDe(contorno) {
+  let doble = 0;
+  contorno.forEach(([x, y], i) => {
+    const [u, v] = contorno[(i + 1) % contorno.length];
+    doble += x * v - u * y;
+  });
+  return Math.abs(doble) / 2;
+}
+
+function dibujarSala() {
+  const sala = estado.sala, croquis = $('croquis');
+  if (!sala) return;
+  // el marco incluye hasta donde abren las puertas
+  const vertices = [...sala.contorno, ...sala.puertas.map(p => p.abierta)];
+  const x0 = Math.min(...vertices.map(p => p[0])), x1 = Math.max(...vertices.map(p => p[0]));
+  const y0 = Math.min(...vertices.map(p => p[1])), y1 = Math.max(...vertices.map(p => p[1]));
+  const m = {izq: 12, der: 40, sup: 10, inf: 36};
+  const escala = Math.min((croquis.parentNode.clientWidth - m.izq - m.der) / (x1 - x0), 70);  // px por metro
+  const px = x => m.izq + (x - x0) * escala, py = y => m.sup + (y1 - y) * escala;
+  const puntos = contorno => contorno.map(([x, y]) => px(x).toFixed(1) + ',' + py(y).toFixed(1)).join(' ');
+  croquis.setAttribute('height', (y1 - y0) * escala + m.sup + m.inf);
+  croquis.replaceChildren();
+
+  croquis.append(svg('polygon', {points: puntos(sala.contorno), fill: 'none', stroke: 'var(--tinta)', 'stroke-width': 2, 'stroke-linejoin': 'round'}));
+  for (const e of sala.elementos) {
+    const xs = e.contorno.map(p => p[0]), ys = e.contorno.map(p => p[1]);
+    croquis.append(svg('polygon', {points: puntos(e.contorno), fill: 'var(--lavado)', stroke: 'var(--tenue)'}));
+    if ((Math.max(...xs) - Math.min(...xs)) * escala > 7 * e.nombre.length) {  // el rotulo solo si cabe dentro
+      croquis.append(svg('text', {x: px((Math.min(...xs) + Math.max(...xs)) / 2), y: py((Math.min(...ys) + Math.max(...ys)) / 2) + 4,
+        'text-anchor': 'middle', class: 'rotulo'}, e.nombre));
+    }
+  }
+  for (const p of sala.puertas) {
+    const hx = px(p.bisagra[0]), hy = py(p.bisagra[1]), cx = px(p.cerrada[0]), cy = py(p.cerrada[1]), ax = px(p.abierta[0]), ay = py(p.abierta[1]);
+    const radio = Math.hypot(cx - hx, cy - hy), horario = (cx - hx) * (ay - hy) - (cy - hy) * (ax - hx) > 0;
+    croquis.append(
+      svg('line', {x1: hx, y1: hy, x2: cx, y2: cy, stroke: 'var(--sup)', 'stroke-width': 4}),  // el vano: borra ese tramo de pared
+      svg('line', {x1: hx, y1: hy, x2: ax, y2: ay, stroke: 'var(--tinta2)', 'stroke-width': 1.5}),
+      svg('path', {d: `M${cx.toFixed(1)} ${cy.toFixed(1)}A${radio.toFixed(1)} ${radio.toFixed(1)} 0 0 ${horario ? 1 : 0} ${ax.toFixed(1)} ${ay.toFixed(1)}`,
+        fill: 'none', stroke: 'var(--tenue)'}));
+  }
+
+  // cotas del largo (abajo) y del ancho (a la derecha), por fuera de los abatimientos
+  const abajo = py(y0) + 14, lado = px(x1) + 14;
+  const [a, b, c, d] = [px(0), px(sala.largo), py(0), py(sala.ancho)];
+  croquis.append(
+    svg('path', {d: `M${a} ${abajo - 4}v8M${b} ${abajo - 4}v8M${a} ${abajo}H${b}`, fill: 'none', stroke: 'var(--eje)'}),
+    svg('text', {x: (a + b) / 2, y: abajo + 15, 'text-anchor': 'middle'}, `${sala.largo.toFixed(2)} m`),
+    svg('path', {d: `M${lado - 4} ${c}h8M${lado - 4} ${d}h8M${lado} ${c}V${d}`, fill: 'none', stroke: 'var(--eje)'}),
+    svg('text', {x: lado + 15, y: (c + d) / 2, 'text-anchor': 'middle', transform: `rotate(-90 ${lado + 15} ${(c + d) / 2})`}, `${sala.ancho.toFixed(2)} m`));
+  croquis.setAttribute('aria-label', `Plano de la sala: ${sala.largo} por ${sala.ancho} metros, con ${sala.puertas.length} puertas.`);
+}
+
+async function cargarSala() {
+  try {
+    const r = await fetch((api || '') + 'api/sala', {cache: 'no-store'});
+    if (!r.ok) return;  // la API aun no lo sirve: la seccion no aparece
+    estado.sala = await r.json();
+  } catch (e) {
+    return;
+  }
+  const sala = estado.sala, planta = areaDe(sala.contorno);
+  $('sala-titulo').replaceChildren(
+    el('strong', '', `${sala.largo.toFixed(2)} × ${sala.ancho.toFixed(2)} m`),
+    el('span', '', `${planta.toFixed(1)} m² de planta` + (sala.altura ? ` · ${(planta * sala.altura).toFixed(0)} m³ de aire` : '')));
+  const medidas = sala.elementos.map(e => {
+    const xs = e.contorno.map(p => p[0]), ys = e.contorno.map(p => p[1]);
+    return `${e.nombre.toLowerCase()} (${(Math.max(...xs) - Math.min(...xs)).toFixed(2)} × ${(Math.max(...ys) - Math.min(...ys)).toFixed(2)} m`
+      + (e.acotado ? ')' : ', medido sobre el dibujo)');
+  });
+  $('sala').hidden = false;
+  dibujarSala();
+}
+
+// ---------- controles
+
+function grupo(id, campo, opciones) {
+  for (const clave in opciones) {
+    const boton = el('button', '', opciones[clave][0]);
+    boton.type = 'button';
+    boton.dataset.clave = clave;
+    boton.onclick = () => {
+      estado[campo] = clave;
+      marcarFiltros();
+      cargarHistorial();
+    };
+    $(id).append(boton);
+  }
+}
+
+function marcarFiltros() {
+  for (const [id, campo] of [['medidas', 'medida'], ['rangos', 'rango']])
+    for (const boton of $(id).children) boton.setAttribute('aria-pressed', boton.dataset.clave === estado[campo]);
+}
+
+const lienzo = $('lienzo');
+lienzo.addEventListener('pointermove', e => {
+  const v = estado.vista;
+  if (v) mostrarCursor(masCercano(v.tiempos, v.aTiempo(e.clientX - $('grafica').getBoundingClientRect().left)));
+});
+lienzo.addEventListener('pointerleave', () => { if (document.activeElement !== lienzo) ocultarCursor(); });
+lienzo.addEventListener('focus', () => { if (estado.cursor < 0) mostrarCursor(Infinity); });
+lienzo.addEventListener('blur', ocultarCursor);
+lienzo.addEventListener('keydown', e => {
+  const paso = {ArrowLeft: -1, ArrowRight: 1}[e.key];
+  if (paso) {
+    e.preventDefault();
+    mostrarCursor((estado.cursor < 0 ? Infinity : estado.cursor) + paso * (e.shiftKey ? 10 : 1));
+  } else if (e.key === 'Escape') ocultarCursor();
+});
+$('ver-tabla').onclick = () => {
+  estado.tabla = !estado.tabla;
+  pintarDatos();
+};
+
+grupo('medidas', 'medida', MEDIDAS);
+grupo('rangos', 'rango', RANGOS);
+marcarFiltros();
+const cargarTodo = () => cargarEstado().then(cargarHistorial).then(cargarGemelo);  // primero los nodos: fijan el color de cada uno
+cargarTodo().then(cargarSala);
+setInterval(() => document.hidden || cargarEstado(), 10000);
+setInterval(() => document.hidden || cargarHistorial().then(cargarGemelo), 60000);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) cargarTodo();
+});
+new ResizeObserver(() => {
+  if ($('lienzo').clientWidth === estado.ancho) return;
+  dibujar();
+  (estado.gemelos || []).forEach(t => t.dibujar());
+  dibujarSala();
+}).observe(lienzo);
+</script>
+</body>
+</html>

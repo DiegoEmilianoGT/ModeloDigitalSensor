@@ -27,6 +27,16 @@ def rango(expr, inicio, fin, paso, timeout=20):
     return consultar("query_range", timeout, query=expr, start=inicio, end=fin, step=paso)["result"]
 
 
+def unir_instancias(series):
+    # un nodo que cambia de IP deja una serie por cada instance: se juntan por nodo y metrica
+    juntas = {}
+    for s in series:
+        clave = (s["metric"].get("location"), s["metric"]["__name__"])
+        unida = juntas.setdefault(clave, {"metric": s["metric"], "values": {}})
+        unida["values"].update((t, v) for t, v in s["values"])
+    return [{"metric": u["metric"], "values": sorted(u["values"].items())} for u in juntas.values()]
+
+
 def alertas():
     return consultar("alerts")["alerts"]
 

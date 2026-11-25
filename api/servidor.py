@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse
 CARPETA_PROYECTO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.append(CARPETA_PROYECTO)
 
-from comun import prometheus as prom
+from comun import prometheus as prom, psicrometria
 from comun.calibracion import calibrar, cargar_offsets
 from modelo import gemelo as modelo_gemelo
 
@@ -76,12 +76,33 @@ def selector(sufijos,nodo=None):
     return '{__name__=~"(bme280|dht22)_(%s)"%s}' % ("|".join(sufijos), filtro)
 
 
-def estado_de_nodos(nodo=None):
-    # nodo -> conexion, sensores, senal y lecturas calibradas, todo con una sola consulta
+def derivar(lecturas, presion_sala):
+    # punto de rocio (°C), humedad absoluta (g/m³) y razon de humedad (g/kg) de cada sensor;
+    # el DHT22 no mide presion y usa la media de los BME280
+    derivadas = {}
+    for sensor, valores in lecturas.items():
+        if "temperatura" not in valores or "humedad" not in valores:
+            continue
+        temp, hr = valores["temperatura"], valores["humedad"]
+        presion = valores.get("presion", presion_sala)
+        try:
+            calculo = {
+                "punto_rocio": psicrometria.punto_rocio_c(temp, hr),
+                "humedad_absoluta": psicrometria.humedad_absoluta_gm3(temp, hr),
+            }
+            if presion is not None:
+                calculo["razon_humedad"] = psicrometria.razon_humedad_gkg(temp, hr, presion)
+        except ValueError:
+            # humedad fuera de 0-100 % despues del offset
+            continue
+        derivadas[sensor] = {k: round(v, 2) for k, v in calculo.items()}
+    return derivadas
+
+def estado_de_nodos():
+    # nodo -> conexion, sensores, senal, lecturas calibradas y variables derivadas, con una sola consulta
     sufijos = "|".join(sufijo for sufijo, _ in MEDIDAS.values())
-    filtro = f', nodo="{nodo}"' if nodo else ""
     resultado = prometheus(
-        "query", query='{__name__=~"up|(bme280|dht22)_(sensor_up|wifi_rssi_dbm|%s)"%s}' % (sufijos, filtro))["result"]
+        "query", query='{__name__=~"up|(bme280|dht22)_(sensor_up|wifi_rssi_dbm|%s)"}' % sufijos)["result"]
     nodos = {}
     for r in resultado:
         if r["metric"]["__name__"] == "up":
@@ -109,9 +130,16 @@ def estado_de_nodos(nodo=None):
         else:
             lecturas = nodos[ubicacion]["lecturas"].setdefault(sensor, {})
             lecturas[MEDIDA_DE_SUFIJO[sufijo]] = calibrar(offsets, ubicacion, metrica, valor)
+    presiones = [v["presion"] for n in nodos.values() for v in n["lecturas"].values() if "presion" in v]
+    presion_sala = sum(presiones) / len(presiones) if presiones else None
     for estado in nodos.values():
         estado["sensores"].sort()
+        estado["derivadas"] = derivar(estado["lecturas"], presion_sala)
     return nodos
+
+def estado_actual():
+    # lo comparten /api/nodos y /api/nodos/{nodo}: la presion de la sala necesita todos los nodos
+    return con_cache("estado", 4, estado_de_nodos)
 
 
 @app.get("/api/salud")
@@ -121,19 +149,17 @@ def salud():
 
 @app.get("/api/nodos")
 def nodos():
-    def listar():
-        campos = ("nodo", "en_linea", "direccion", "sensores", "rssi", "lecturas")
-        return [{c: n[c] for c in campos} for _, n in sorted(estado_de_nodos().items())]
-    return con_cache("nodos", 4, listar)
+    campos = ("nodo", "en_linea", "direccion", "sensores", "rssi", "lecturas", "derivadas")
+    return [{c: n[c] for c in campos} for _, n in sorted(estado_actual().items())]
 
 @app.get("/api/nodos/{nodo}")
 def lectura_actual(nodo: str):
     validar_nodo(nodo)
-    estado = estado_de_nodos(nodo).get(nodo)
+    estado = estado_actual().get(nodo)
     if estado is None:
         raise HTTPException(404, f"Nodo {nodo} no encontrado")
     # un nodo conocido pero caido responde con en_linea false y sin lecturas, no con 404
-    return {c: estado[c] for c in ("nodo", "en_linea", "momento", "lecturas")}
+    return {c: estado[c] for c in ("nodo", "en_linea", "momento", "lecturas", "derivadas")}
 
 @app.get("/api/lecturas")
 def historial(
@@ -160,7 +186,8 @@ def historial(
     def consultar():
         sufijo, unidad = MEDIDAS[medida]
         offsets = cargar_offsets()
-        series = prometheus("query_range", query=selector([sufijo], nodo), start=inicio, end=fin, step=paso)["result"]
+        series = prom.unir_instancias(
+            prometheus("query_range", query=selector([sufijo], nodo), start=inicio, end=fin, step=paso)["result"])
         return {
             "medida": medida,
             "unidad": unidad,
