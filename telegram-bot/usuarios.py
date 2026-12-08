@@ -67,7 +67,7 @@ def comando_solicitar(chat_id, persona):
         enviar_mensaje(chat_id, "Ya tienes acceso.")
         return
     if chat_id in usuarios["pendientes"]:
-        enviar_mensaje(chat_id, "Tu solicitud ya esta pendiente.")
+        enviar_mensaje(chat_id, "Tu solicitud ya está pendiente.")
         return
     usuarios["pendientes"][chat_id] = {
         "nombre": nombre_de(persona),

@@ -1,0 +1,10 @@
+[Unit]
+Description=Corre relleno-prometheus.service cada 30 minutos
+
+[Timer]
+# horario fijo: si la cola esta vacia el servicio se salta y aun asi el temporizador sigue
+OnCalendar=*:05/30
+RandomizedDelaySec=2min
+
+[Install]
+WantedBy=timers.target

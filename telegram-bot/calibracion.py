@@ -1,14 +1,13 @@
-import os
 import json
 import math
+import os
 
-from config import ADMIN_CHAT_IDS, log, MEDIDAS
+from config import ADMIN_CHAT_IDS, MEDIDAS, log
 from comun import prometheus as prom
 from comun.calibracion import RUTA_OFFSETS, cargar_offsets, leer_offsets
 from comun.nombres import etiqueta
 from telegram_api import enviar_mensaje
 from texto import bloque, esc
-
 
 RUTA_REGLAS_PROM = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "prometheus", "calibracion_sensor.yml")
 SENSORES = ("bme280", "dht22")
@@ -66,7 +65,7 @@ def aplicar_offsets(offsets):
         escribir(RUTA_REGLAS_PROM, generar_reglas(offsets))
         prom.recargar()
         escribir(RUTA_OFFSETS, json.dumps(offsets, ensure_ascii=False, indent=4) + "\n")
-    except OSError:  
+    except OSError:
         escribir(RUTA_REGLAS_PROM, anteriores)
         try:
             prom.recargar()
@@ -91,7 +90,7 @@ def texto_calibracion(offsets):
         for metrica, valor in sorted(offsets[nodo].items()):
             medida = next((m for m in MEDIDAS_CALIBRABLES if metrica.endswith(MEDIDAS[m][0])), metrica)
             filas.append((nodo, f"{metrica.split('_')[0]} {medida} {valor:+g}"))
-    return bloque("Calibracion actual", filas) if filas else "Todavia no hay offsets."
+    return bloque("Calibración actual", filas) if filas else "Todavía no hay offsets."
 
 
 def comando_calibrar(chat_id, args):

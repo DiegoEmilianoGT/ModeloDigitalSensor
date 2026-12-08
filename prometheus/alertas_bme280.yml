@@ -19,9 +19,9 @@ groups:
         labels:
           severity: warning
         annotations:
-          resumen: "El sensor no entrega lecturas validas"
+          resumen: "El sensor no entrega lecturas válidas"
 
-      # umbrales sobre los valores calibrados 
+      # umbrales sobre los valores calibrados
       - alert: TemperaturaAlta
         expr: |-
           label_replace(bme280_temperatura_celsius_calibrada, "sensor", "bme280", "", "") > 30
@@ -31,7 +31,7 @@ groups:
         labels:
           severity: warning
         annotations:
-          resumen: '{{ $value | printf "%.1f" }} °C (maximo 30 °C)'
+          resumen: '{{ $value | printf "%.1f" }} °C (máximo 30 °C)'
 
       - alert: TemperaturaBaja
         expr: |-
@@ -42,7 +42,7 @@ groups:
         labels:
           severity: warning
         annotations:
-          resumen: '{{ $value | printf "%.1f" }} °C (minimo 10 °C)'
+          resumen: '{{ $value | printf "%.1f" }} °C (mínimo 10 °C)'
 
       - alert: HumedadAlta
         expr: |-
@@ -53,7 +53,7 @@ groups:
         labels:
           severity: warning
         annotations:
-          resumen: '{{ $value | printf "%.1f" }} % (maximo 65 %)'
+          resumen: '{{ $value | printf "%.1f" }} % (máximo 65 %)'
 
       - alert: HumedadBaja
         expr: |-
@@ -64,7 +64,7 @@ groups:
         labels:
           severity: warning
         annotations:
-          resumen: '{{ $value | printf "%.1f" }} % (minimo 15 %)'
+          resumen: '{{ $value | printf "%.1f" }} % (mínimo 15 %)'
 
       - alert: PresionFueraDeRango
         expr: bme280_presion_hpa > 1050 or bme280_presion_hpa < 700

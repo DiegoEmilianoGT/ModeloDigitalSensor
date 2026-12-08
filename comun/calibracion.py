@@ -26,3 +26,15 @@ def cargar_offsets():
 
 def calibrar(offsets, nodo, metrica, valor):
     return round(valor + offsets.get(nodo, {}).get(metrica, 0.0), 2)
+
+
+def calibrar_tabla(df):
+    # DataFrame con columnas "nodo -_metrica" (el dataset de analisis/); un archivo dañado si detiene el analisis
+    offsets = leer_offsets()
+    df = df.copy()
+    for columna in df.columns:
+        nodo, _, metrica = columna.partition(" -_")
+        offset = offsets.get(nodo, {}).get(metrica, 0.0)
+        if offset:
+            df[columna] = (df[columna] + offset).round(2)
+    return df

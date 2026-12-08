@@ -1,10 +1,16 @@
 import json
 import os
+import sys
 import time
+
 import requests
 
-from dataset import CARPETA_BUFFER, dataset_bloqueado
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+
+from comun import prometheus as prom
 from comun.nodos import nodos_conocidos
+from dataset import CARPETA_BUFFER, dataset_bloqueado
+import relleno_prometheus
 
 RUTA_ESTADO = os.path.join(CARPETA_BUFFER, "estado.json")
 ADELANTO_MAXIMO = 24 * 3600  # una marca mas adelantada que esto es basura, no una lectura
@@ -64,3 +70,8 @@ if __name__ == "__main__":
 
     if nuevas_en_total == 0:
         print("No habia lecturas nuevas en el buffer")
+
+    try:
+        relleno_prometheus.procesar()  # no hace nada si el servicio relleno-prometheus no esta instalado
+    except (OSError, ValueError, *prom.ERRORES) as exc:
+        print(f"No se pudo preparar el relleno de Prometheus: {exc}")

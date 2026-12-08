@@ -81,10 +81,10 @@ void BME280Sensor::update() {
   }
 
   consecutiveErrors_ = 0;
-  temperature_        = temperatura;
-  humidity_            = humedad;
-  pressureHpa_         = presionHpa;
-  valid_               = true;
+  temperature_ = temperatura;
+  humidity_ = humedad;
+  pressureHpa_ = presionHpa;
+  valid_ = true;
 
   Serial.printf("[BME280] T=%.2f C  H=%.2f %%  P=%.2f hPa\n",
                 temperature_, humidity_, pressureHpa_);

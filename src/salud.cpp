@@ -20,8 +20,8 @@ const char* motivoReinicio() {
     case ESP_RST_POWERON:  return "encendido";
     case ESP_RST_SW:       return "software";
     case ESP_RST_PANIC:    return "fallo";
-    case ESP_RST_INT_WDT:
-    case ESP_RST_TASK_WDT:
+    case ESP_RST_INT_WDT:  return "watchdog de interrupciones";
+    case ESP_RST_TASK_WDT: return "watchdog de tareas";
     case ESP_RST_WDT:      return "watchdog";
     case ESP_RST_BROWNOUT: return "bajo voltaje";
     default:               return "otro";

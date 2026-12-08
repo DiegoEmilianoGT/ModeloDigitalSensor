@@ -1,9 +1,9 @@
 import csv
 import fcntl
+import glob
 import os
 import sys
 import time
-import glob
 from contextlib import contextmanager
 from datetime import datetime
 
@@ -12,18 +12,19 @@ sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from comun import prometheus
 
 DIAS = 30
-PASO = 15
+PASO = 30
 VENTANA = PASO * 10_000
 FORMATO_FECHA = "%Y-%m-%d %H:%M:%S"
 
-METRICAS = (
-    "bme280_temperatura_celsius",
-    "bme280_humedad_porcentaje",
-    "bme280_presion_hpa",
-
-    "dht22_temperatura_celsius",
-    "dht22_humedad_porcentaje"
-)
+BME280 = ("bme280_temperatura_celsius", "bme280_humedad_porcentaje", "bme280_presion_hpa")
+DHT22 = ("dht22_temperatura_celsius", "dht22_humedad_porcentaje")
+METRICAS = BME280 + DHT22
+# columnas de cada linea del buffer, segun el tipo de nodo
+METRICAS_POR_PREFIJO = {
+    "bme280": BME280,
+    "dht22": DHT22,
+    "supermini": BME280 + DHT22,
+}
 
 CARPETA_SCRIPT = os.path.dirname(os.path.abspath(__file__))
 CARPETA_DATOS = os.path.join(CARPETA_SCRIPT, "datos")
@@ -32,18 +33,10 @@ CARPETA_HISTORICO = os.path.join(CARPETA_DATOS, "historico")
 RUTA_CANDADO = os.path.join(CARPETA_DATOS, ".dataset.lock")
 CARPETA_BUFFER = os.path.join(CARPETA_DATOS, "buffer")
 
-BME280 = ("bme280_temperatura_celsius", "bme280_humedad_porcentaje", "bme280_presion_hpa")
-DHT22 = ("dht22_temperatura_celsius", "dht22_humedad_porcentaje")
-
-METRICAS_POR_PREFIJO = {
-    "bme280": BME280,
-    "dht22": DHT22,
-    "supermini": BME280 + DHT22
-}
 
 def preparar_carpeta():
     os.makedirs(CARPETA_HISTORICO, exist_ok=True)
-    os.makedirs(CARPETA_BUFFER,exist_ok=True)
+    os.makedirs(CARPETA_BUFFER, exist_ok=True)
 
 
 @contextmanager
@@ -56,31 +49,25 @@ def dataset_bloqueado():
 
 
 def pedir_datos():
-    # Cada fila lleva la ultima muestra real de sus propios 15 s. Una consulta simple repite el ultimo
-    # valor hasta 5 min cuando Prometheus estuvo apagado (filas inventadas que ademas impedian rellenar
-    # el hueco con el buffer del nodo) y deja vacia la fila si justo fallo la ultima lectura.
+    # last_over_time: cada fila lleva la ultima muestra real de su propio paso, sin repetir valores viejos
     consulta = 'last_over_time({__name__=~"%s"}[%ds])' % ("|".join(METRICAS), PASO)
     fin = int(time.time()) // PASO * PASO
-    inicio = fin - (DIAS * 24 * 3600)
+    inicio = fin - DIAS * 24 * 3600
 
     filas = {}
-
     for desde in range(inicio, fin, VENTANA):
         hasta = min(desde + VENTANA, fin)
         for serie in prometheus.rango(consulta, desde, hasta, PASO, timeout=60):
             ubicacion = serie["metric"].get("location", "desconocida")
-            nombre_metrica = serie["metric"]["__name__"]
-            columna = f"{ubicacion} -_{nombre_metrica}"
-            for marca_de_tiempo, valor in serie["values"]:
-                filas.setdefault(int(marca_de_tiempo), {})[columna] = valor
-
+            columna = f"{ubicacion} -_{serie['metric']['__name__']}"
+            for marca, valor in serie["values"]:
+                filas.setdefault(int(marca), {})[columna] = valor
     return filas
 
 
 def leer_csv(ruta):
     if not os.path.exists(ruta):
         return {}
-
     filas = {}
     with open(ruta, newline="", encoding="utf-8") as archivo:
         for fila in csv.DictReader(archivo):
@@ -89,11 +76,8 @@ def leer_csv(ruta):
     return filas
 
 
-def cargar_existente():
-    return leer_csv(RUTA_SALIDA)
-
-
 def alinear(filas, paso=PASO):
+    # las marcas sueltas van a la fila de su paso; si varias caen en el mismo, se promedian
     alineadas, sueltas = {}, {}
     for marca, valores in filas.items():
         base = marca - marca % paso
@@ -128,7 +112,7 @@ def escribir_csv(ruta, filas):
         for marca in sorted(filas):
             fecha = datetime.fromtimestamp(marca).strftime(FORMATO_FECHA)
             escritor.writerow({"Times": fecha, **filas[marca]})
-    os.replace(temporal, ruta)  
+    os.replace(temporal, ruta)
 
 
 def archivar(filas):
@@ -145,11 +129,13 @@ def archivar(filas):
         escribir_csv(ruta, filas_mes)
         print(f"Historico actualizado: {ruta} ({len(filas_mes)} filas)")
 
+
 def prefijo_de(nodo):
     for prefijo in METRICAS_POR_PREFIJO:
         if nodo.startswith(prefijo):
             return prefijo
     return None
+
 
 def parsear_buffer(nodo, texto, metricas):
     filas = {}
@@ -172,6 +158,7 @@ def parsear_buffer(nodo, texto, metricas):
             filas[marca] = valores
     return filas
 
+
 def leer_buffers():
     filas = {}
     for ruta in glob.glob(os.path.join(CARPETA_BUFFER, "*.csv")):
@@ -181,29 +168,30 @@ def leer_buffers():
             print(f"{nodo}: no se reconoce el tipo de sensor, se omite")
             continue
         with open(ruta, encoding="utf-8") as archivo:
-            for marca, valores in parsear_buffer(nodo, archivo.read(),METRICAS_POR_PREFIJO[prefijo]).items():
+            for marca, valores in parsear_buffer(nodo, archivo.read(), METRICAS_POR_PREFIJO[prefijo]).items():
                 filas.setdefault(marca, {}).update(valores)
     return filas
 
-def completar(filas, del_buffer, paso = PASO):
+
+def completar(filas, del_buffer, paso=PASO):
+    # lo recuperado del buffer solo llena huecos: no pisa lo que ya vino de Prometheus
     for marca, valores in del_buffer.items():
         destino = filas.setdefault(marca - marca % paso, {})
         for columna, valor in valores.items():
             destino.setdefault(columna, valor)
     return filas
 
+
 def vaciar_buffers():
     for ruta in glob.glob(os.path.join(CARPETA_BUFFER, "*.csv")):
         os.remove(ruta)
+
 
 def guardar_csv(filas, dias=DIAS):
     if not filas:
         print("No se encontraron datos para las métricas especificadas.")
         return
-
-
     archivar(filas)
-
     limite = int(time.time()) - dias * 24 * 3600
     recientes = {marca: valores for marca, valores in filas.items() if marca >= limite}
     escribir_csv(RUTA_SALIDA, recientes)
@@ -213,6 +201,6 @@ def guardar_csv(filas, dias=DIAS):
 if __name__ == "__main__":
     nuevas = pedir_datos()
     with dataset_bloqueado():
-        filas = fusionar(cargar_existente(), nuevas)
+        filas = fusionar(leer_csv(RUTA_SALIDA), nuevas)
         guardar_csv(completar(filas, leer_buffers()))
         vaciar_buffers()

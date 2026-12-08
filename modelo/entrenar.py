@@ -20,13 +20,13 @@ import matplotlib.pyplot as plt
 import pandas as pd
 
 CARPETA = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(CARPETA, "..", "analisis"))
 sys.path.append(os.path.join(CARPETA, ".."))
+sys.path.append(os.path.join(CARPETA, "..", "analisis"))
 
-from calibracion import calibrar
+from comun.calibracion import calibrar_tabla
+from comun.estilo import ANOMALO, COLOR_EXTRA, COLORES, FONDO, TINTA, TINTA_SUAVE, dar_estilo, leyenda_arriba
 from dataset import CARPETA_HISTORICO
 from estadisticas import limpiar_datos
-from comun.estilo import ANOMALO, COLOR_EXTRA, COLORES, FONDO, TINTA, TINTA_SUAVE, dar_estilo, leyenda_arriba
 
 import termico
 
@@ -48,7 +48,7 @@ def cargar_temperaturas():
         raise FileNotFoundError(f"No hay historico en {CARPETA_HISTORICO}")
     crudo = pd.concat(pd.read_csv(a, parse_dates=["Times"], index_col="Times") for a in archivos).sort_index()
     crudo = crudo[~crudo.index.duplicated(keep="last")]
-    datos = limpiar_datos(calibrar(crudo))
+    datos = limpiar_datos(calibrar_tabla(crudo))
     return datos[[c for c in datos.columns if "temperatura" in c]].resample(f"{termico.PASO}s").mean()
 
 

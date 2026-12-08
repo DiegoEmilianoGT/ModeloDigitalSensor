@@ -1,5 +1,6 @@
 import os
 import sys
+
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.dates as mdates
@@ -7,9 +8,10 @@ import matplotlib.pyplot as plt
 
 sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
+from comun.calibracion import calibrar_tabla
 from comun.estilo import FONDO, TINTA, dar_estilo, leyenda_arriba, trazo
 from comun.nombres import etiqueta
-from estadisticas import cargar_datos, limpiar_datos, calibrar
+from estadisticas import cargar_datos, limpiar_datos
 
 CARPETA_SCRIPT = os.path.dirname(os.path.abspath(__file__))
 CARPETA_RESULTADOS = os.path.join(CARPETA_SCRIPT, "resultados")
@@ -54,9 +56,7 @@ def graficar(df):
 
 if __name__ == "__main__":
     try:
-        datos = calibrar(cargar_datos())
-        datos = limpiar_datos(datos)
-        figura = graficar(datos)
+        figura = graficar(limpiar_datos(calibrar_tabla(cargar_datos())))
 
         os.makedirs(CARPETA_RESULTADOS, exist_ok=True)
         ruta = os.path.join(CARPETA_RESULTADOS, "grafica_30_dias.png")

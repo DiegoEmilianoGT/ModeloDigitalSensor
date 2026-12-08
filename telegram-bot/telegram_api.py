@@ -2,8 +2,7 @@ import threading
 
 import requests
 
-from config import BOT_TOKEN, GRAFICAS, RANGOS, log
-from modelo import gemelo
+from config import BOT_TOKEN, GEMELO_ACTIVO, GRAFICAS, RANGOS, log
 from texto import sin_token
 
 API_BASE = f"https://api.telegram.org/bot{BOT_TOKEN}"
@@ -77,10 +76,18 @@ FILAS_GRAFICAS = [
     for clave, (nombre, _, _) in GRAFICAS.items()
 ]
 TECLADO_GRAFICAS = {"inline_keyboard": FILAS_GRAFICAS}
-TECLADO_MENU = {"inline_keyboard": [
-    [boton("Estado", "cmd:estado"), boton("Alertas", "cmd:alertas")],
-    [boton("Temperatura", "cmd:temp"), boton("Humedad", "cmd:humedad")],
-    [boton("Presion", "cmd:presion"), boton("Senal WiFi", "cmd:rssi")],
-    [boton("Graficas", "cmd:grafica")] + ([boton("Gemelo", "cmd:gemelo")] if gemelo.ACTIVO else []),
-    [boton("Silenciar alertas", "cmd:silenciar"), boton("Activar alertas", "cmd:activar")],
-]}
+
+
+def teclado_menu(admin, silenciadas):
+    filas = [
+        [boton("Estado", "cmd:estado"), boton("Alertas", "cmd:alertas")],
+        [boton("Temperatura", "cmd:temp"), boton("Humedad", "cmd:humedad")],
+        [boton("Presión", "cmd:presion"), boton("Señal WiFi", "cmd:rssi")],
+        [boton("Gráficas", "cmd:grafica"), boton("Plano de la sala", "cmd:sala")]
+        + ([boton("Gemelo", "cmd:gemelo")] if GEMELO_ACTIVO else []),
+        [boton("Exportar CSV", "cmd:csv"),
+         boton("Activar alertas", "cmd:activar") if silenciadas else boton("Silenciar alertas", "cmd:silenciar")],
+    ]
+    if admin:
+        filas.append([boton("Calibrar", "cmd:calibrar"), boton("Usuarios", "cmd:usuarios")])
+    return {"inline_keyboard": filas}

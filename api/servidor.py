@@ -3,8 +3,9 @@ import os
 import re
 import sys
 import time
-from typing import Annotated, Optional, Literal
 from datetime import datetime
+from typing import Annotated, Literal, Optional
+
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
@@ -15,33 +16,33 @@ sys.path.append(CARPETA_PROYECTO)
 
 from comun import prometheus as prom, psicrometria
 from comun.calibracion import calibrar, cargar_offsets
-from modelo import gemelo as modelo_gemelo
+from modelo import GEMELO_ACTIVO, gemelo as modelo_gemelo
 
 RUTA_PANEL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "panel.html")
 RUTA_SALA = os.path.join(CARPETA_PROYECTO, "modelo", "sala.json")
 NODO_RE = re.compile(r"^[a-z0-9_]+$")
-# Se leen las metricas crudas y la calibracion se aplica aqui con el offset actual, igual que el bot
-# y analisis/. Las series *_calibrada de Prometheus conservan el offset que habia en cada momento
-# (incluidos los de prueba), asi que su historial no sirve.
-MEDIDAS ={
+# se leen las metricas crudas y se calibran aqui: el historial de *_calibrada guarda offsets viejos
+MEDIDAS = {
     "temperatura": ("temperatura_celsius", "°C"),
     "humedad": ("humedad_porcentaje", "%"),
     "presion": ("presion_hpa", "hPa"),
 }
 MEDIDA_DE_SUFIJO = {sufijo: medida for medida, (sufijo, _) in MEDIDAS.items()}
-PASO_MINIMO = 15
+PASO_MINIMO = 30
 PUNTOS_POR_DEFECTO = 1000
 PUNTOS_MAXIMOS = 11000
 DIAS_MAXIMOS = 366
 
-
 app = FastAPI(
-    title = "API Red-Sensores",
-    description = "Consulta de estado, historial y alertas de los nodos",
-    version = "1.0.0",
-    )
+    title="API Red-Sensores",
+    description="Consulta de estado, historial y alertas de los nodos",
+    version="1.0.0",
+)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET"])
 app.add_middleware(GZipMiddleware, minimum_size=2000)  # el historial son cientos de KB
+
+guardado = {}
+
 
 def prometheus(ruta, **params):
     try:
@@ -51,27 +52,30 @@ def prometheus(ruta, **params):
     except prom.ERRORES as exc:
         raise HTTPException(503, f"Prometheus no respondio: {exc}") from exc
 
-guardado = {}
 
 def con_cache(clave, segundos, calcular):
     # varios paneles abiertos piden lo mismo cada pocos segundos: Prometheus se consulta una sola vez
     ahora = time.monotonic()
     if clave in guardado and ahora - guardado[clave][0] < segundos:
         return guardado[clave][1]
-    for vieja in [c for c, (momento, _) in guardado.items() if ahora - momento > 120]:
+    # list(): otra peticion puede agregar claves mientras se recorre
+    for vieja in [c for c, (momento, _) in list(guardado.items()) if ahora - momento > 120]:
         guardado.pop(vieja, None)
     valor = calcular()
     guardado[clave] = (ahora, valor)
     return valor
 
+
 def fecha(marca):
     return datetime.fromtimestamp(float(marca)).astimezone().isoformat(timespec="seconds")
+
 
 def validar_nodo(nodo):
     if not NODO_RE.match(nodo):
         raise HTTPException(400, "Nombre de nodo invalido")
 
-def selector(sufijos,nodo=None):
+
+def selector(sufijos, nodo=None):
     filtro = f', location="{nodo}"' if nodo else ""
     return '{__name__=~"(bme280|dht22)_(%s)"%s}' % ("|".join(sufijos), filtro)
 
@@ -93,10 +97,10 @@ def derivar(lecturas, presion_sala):
             if presion is not None:
                 calculo["razon_humedad"] = psicrometria.razon_humedad_gkg(temp, hr, presion)
         except ValueError:
-            # humedad fuera de 0-100 % despues del offset
-            continue
+            continue  # humedad fuera de 0-100 % despues del offset
         derivadas[sensor] = {k: round(v, 2) for k, v in calculo.items()}
     return derivadas
+
 
 def estado_de_nodos():
     # nodo -> conexion, sensores, senal, lecturas calibradas y variables derivadas, con una sola consulta
@@ -137,6 +141,7 @@ def estado_de_nodos():
         estado["derivadas"] = derivar(estado["lecturas"], presion_sala)
     return nodos
 
+
 def estado_actual():
     # lo comparten /api/nodos y /api/nodos/{nodo}: la presion de la sala necesita todos los nodos
     return con_cache("estado", 4, estado_de_nodos)
@@ -145,12 +150,14 @@ def estado_actual():
 @app.get("/api/salud")
 def salud():
     prometheus("query", query="vector(1)")
-    return {"api": "ok","prometheus": "ok"}
+    return {"api": "ok", "prometheus": "ok"}
+
 
 @app.get("/api/nodos")
 def nodos():
     campos = ("nodo", "en_linea", "direccion", "sensores", "rssi", "lecturas", "derivadas")
     return [{c: n[c] for c in campos} for _, n in sorted(estado_actual().items())]
+
 
 @app.get("/api/nodos/{nodo}")
 def lectura_actual(nodo: str):
@@ -161,6 +168,7 @@ def lectura_actual(nodo: str):
     # un nodo conocido pero caido responde con en_linea false y sin lecturas, no con 404
     return {c: estado[c] for c in ("nodo", "en_linea", "momento", "lecturas", "derivadas")}
 
+
 @app.get("/api/lecturas")
 def historial(
     medida: Literal["temperatura", "humedad", "presion"],
@@ -169,13 +177,13 @@ def historial(
     nodo: Annotated[Optional[str], Query(description="Nombre de nodo")] = None,
     paso: Annotated[Optional[int], Query(description="Paso en segundos")] = None,
 ):
-    fin =hasta.timestamp() if hasta else time.time()
+    fin = hasta.timestamp() if hasta else time.time()
     inicio = desde.timestamp() if desde else fin - 24 * 3600
     if inicio >= fin:
         raise HTTPException(400, "Rango de fechas invalido")
     if fin - inicio > DIAS_MAXIMOS * 24 * 3600:
         raise HTTPException(400, f"Rango de fechas demasiado grande (max {DIAS_MAXIMOS} dias)")
-    paso = max(paso or int((fin - inicio) /PUNTOS_POR_DEFECTO), PASO_MINIMO)
+    paso = max(paso or int((fin - inicio) / PUNTOS_POR_DEFECTO), PASO_MINIMO)
     if (fin - inicio) / paso > PUNTOS_MAXIMOS:
         raise HTTPException(400, f"Saldrian demasiados puntos (max {PUNTOS_MAXIMOS})")
     if nodo:
@@ -204,9 +212,11 @@ def historial(
                     ],
                 }
                 for s in series
-            ]
+            ],
         }
+
     return con_cache(("lecturas", medida, nodo, inicio, fin, paso), min(paso, 30), consultar)
+
 
 @app.get("/api/sala")
 def sala():
@@ -217,22 +227,19 @@ def sala():
     except (OSError, ValueError) as exc:
         raise HTTPException(503, "No se pudo leer modelo/sala.json") from exc
 
+
 @app.get("/api/gemelo")
 def gemelo():
     """Modelo termico en vivo: lo medido en las ultimas 24 h frente a lo que el modelo previo 2 h antes."""
-    if not modelo_gemelo.ACTIVO:
+    if not GEMELO_ACTIVO:
         raise HTTPException(404, "El gemelo termico esta desactivado")
     try:
-        # los datos son promedios de 10 min: no hace falta recalcular en cada visita
-        return con_cache("gemelo", 60, modelo_gemelo.calcular)
+        return con_cache("gemelo", 60, modelo_gemelo.calcular)  # son promedios de 10 min
     except modelo_gemelo.SinModelo as exc:
         raise HTTPException(503, "El modelo termico no esta entrenado: ejecuta modelo/entrenar.py") from exc
     except prom.ERRORES as exc:
         raise HTTPException(503, f"Prometheus no respondio: {exc}") from exc
 
-@app.get("/", include_in_schema=False)
-def inicio():
-    return FileResponse(RUTA_PANEL, media_type="text/html")
 
 @app.get("/api/alertas")
 def alertas():
@@ -249,4 +256,10 @@ def alertas():
             }
             for a in prometheus("alerts")["alerts"]
         ]
+
     return con_cache("alertas", 4, listar)
+
+
+@app.get("/", include_in_schema=False)
+def inicio():
+    return FileResponse(RUTA_PANEL, media_type="text/html")

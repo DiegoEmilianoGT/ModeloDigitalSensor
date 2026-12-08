@@ -26,7 +26,7 @@ def leer(consulta):
 
 
 def con_unidad(valor, unidad):
-    decimales = 0 if unidad == "dBm" else 2 
+    decimales = 0 if unidad == "dBm" else 2
     return f"{valor:.{decimales}f} {unidad}"
 
 
@@ -37,8 +37,8 @@ def formatear_estado():
 
     partes = []
     if nodos_up:
-        partes.append(bloque("Conexion", [
-            (acortar(nodo), "en linea" if valor == 1 else "SIN RESPUESTA")
+        partes.append(bloque("Conexión", [
+            (acortar(nodo), "en línea" if valor == 1 else "SIN RESPUESTA")
             for nodo, valor in sorted(nodos_up.items())
         ]))
 
@@ -50,7 +50,7 @@ def formatear_estado():
             valor = lecturas[location][metrica]
             if metrica.endswith("_up"):
                 if valor == 1:
-                    continue 
+                    continue
                 texto = "SIN LECTURA"
             else:
                 texto = con_unidad(valor, unidad)
@@ -76,7 +76,7 @@ def formatear_gemelo():
     try:
         estado = gemelo.calcular()
     except gemelo.SinModelo:
-        return "El modelo termico todavia no esta entrenado (modelo/entrenar.py)."
+        return "El modelo térmico todavía no está entrenado (modelo/entrenar.py)."
     except prom.ERRORES as exc:
         log.warning("No se pudo calcular el gemelo: %s", exc)
         return "No se pudo contactar a Prometheus."
@@ -90,11 +90,11 @@ def formatear_gemelo():
             filas.append((nombre, "sin datos"))
         else:
             _, medido, previsto, tolerancia, _ = ultimo
-            aviso = "  ANOMALIA" if s["estado"] == "anomalia" else ""
+            aviso = "  ANOMALÍA" if s["estado"] == "anomalia" else ""
             filas.append((nombre, f"{medido:.1f} °C (previsto {previsto:.1f}, tolerancia ±{tolerancia:.1f}){aviso}"))
         for e in s["episodios"]:
             anomalias.append(f"{nombre}: {hora(e['inicio'])}-{hora(e['fin'])} ({e['desviacion']:+.1f} °C)")
     texto = bloque(f"Medido frente a lo previsto {estado['horizonte_min'] // 60} h antes", filas)
     if anomalias:
-        return texto + "\nAnomalias en 24 h:\n" + esc("\n".join(anomalias))
-    return texto + "\nSin anomalias en las ultimas 24 h."
+        return texto + "\nAnomalías en 24 h:\n" + esc("\n".join(anomalias))
+    return texto + "\nSin anomalías en las últimas 24 h."

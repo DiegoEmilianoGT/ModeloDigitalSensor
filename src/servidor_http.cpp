@@ -85,6 +85,12 @@ static void handleMetrics() {
   agregarMetrica(out, "nodo_uptime_segundos",
     "Segundos desde el ultimo arranque del nodo.", segundosEncendido());
   agregarMetrica(out, "nodo_heap_libre_bytes", "Memoria heap libre del nodo.", ESP.getFreeHeap());
+  out += F("# HELP nodo_reinicio_info Motivo del ultimo arranque del nodo.\n# TYPE nodo_reinicio_info gauge\n");
+  out += F("nodo_reinicio_info{location=\"");
+  out += NODO_ID;
+  out += F("\",motivo=\"");
+  out += motivoReinicio();
+  out += F("\"} 1\n");
 
 #if defined(SENSOR_BME280)
   agregarMetrica(out, "bme280_sensor_up",
@@ -114,7 +120,7 @@ static void handleMetrics() {
   server.send(200, "text/plain; version=0.0.4; charset=utf-8", out);
 }
 
-static void handleBuffer(){
+static void handleBuffer() {
   server.sendHeader("Access-Control-Allow-Origin", "*");
   const unsigned long desde = strtoul(server.arg("desde").c_str(), nullptr, 10);
 
@@ -124,12 +130,12 @@ static void handleBuffer(){
   server.sendContent("");
 }
 
-static void handleLedEstado(){
+static void handleLedEstado() {
   server.send(200, "application/json", jsonLed());
 }
 
-static void handleLedCambiar(){
-  if (!ordenarLed(server.arg("estado"))){
+static void handleLedCambiar() {
+  if (!ordenarLed(server.arg("estado"))) {
     server.send(400, "text/plain", "Parametro 'estado' invalido");
     return;
   }

@@ -5,6 +5,7 @@ __pycache__/
 include/secrets.h
 telegram-bot/.env
 telegram-bot/usuarios.json
+telegram-bot/silencio.json
 *.log
 .DS_Store
 analisis/datos/
@@ -12,3 +13,4 @@ analisis/resultados/
 modelo/resultados/
 modelo/parametros.json
 prometheus/targets/
+

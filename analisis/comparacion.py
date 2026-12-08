@@ -1,12 +1,20 @@
 import os
+import sys
+
 import pandas as pd
 
-from estadisticas import cargar_datos, limpiar_datos, resumen_estadistico, promedio_diario, resumen_limpieza, promedio_30_dias, calibrar
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+
+from comun.calibracion import calibrar_tabla
+from estadisticas import (cargar_datos, limpiar_datos, promedio_30_dias, promedio_diario, resumen_estadistico,
+                          resumen_limpieza)
 
 CARPETA_SCRIPT = os.path.dirname(os.path.abspath(__file__))
 CARPETA_RESULTADOS = os.path.join(CARPETA_SCRIPT, "resultados")
 
+
 def comparar_sensores(df, metrica):
+    # cada sensor contra el promedio de los demas que miden lo mismo
     columnas = [c for c in df.columns if metrica in c]
     if len(columnas) < 2:
         raise ValueError(f"No hay suficientes sensores para comparar la métrica '{metrica}'.")
@@ -20,7 +28,7 @@ def comparar_sensores(df, metrica):
         resultado[columna] = {
             "correlacion": propio.corr(referencia),
             "diferencia_promedio": (propio - referencia).mean(),
-            "puntos_comunes": int(comunes.sum())
+            "puntos_comunes": int(comunes.sum()),
         }
     return pd.DataFrame(resultado).T
 
@@ -48,14 +56,12 @@ def guardar_resultados(limpieza, resumen, promedios, comparaciones, promedio_30d
 if __name__ == "__main__":
     try:
         crudos = cargar_datos()
-        calibrados = calibrar(crudos)
-        datos = limpiar_datos(calibrados)
+        datos = limpiar_datos(calibrar_tabla(crudos))
 
         limpieza = resumen_limpieza(crudos, datos)
         resumen = resumen_estadistico(datos)
         promedios = promedio_diario(datos)
         promedio_30d = promedio_30_dias(datos)
-
         comparaciones = comparar_todo(datos)
 
         print("Resumen de limpieza:")
@@ -68,9 +74,7 @@ if __name__ == "__main__":
         print(promedio_30d)
         print("\nComparación de sensores:")
         print(comparaciones)
-        
-        guardar_resultados(limpieza, resumen, promedios, comparaciones, promedio_30d)
 
+        guardar_resultados(limpieza, resumen, promedios, comparaciones, promedio_30d)
     except FileNotFoundError as e:
         print(e)
-

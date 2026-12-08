@@ -1,11 +1,10 @@
 import time
 
-from config import ADMIN_CHAT_IDS, ANOMALIAS_INTERVAL_SEC, CHECK_INTERVAL_SEC, log
+from config import ADMIN_CHAT_IDS, ANOMALIAS_INTERVAL_SEC, CHECK_INTERVAL_SEC, GEMELO_ACTIVO, log
 from alertas import revisar_alertas, revisar_anomalias
 from calibracion import AVISO_DESFASE, reglas_al_dia
 from comandos import procesar_update
-from graficas import GRAFICAS_OK, WEBP_OK
-from modelo import gemelo
+from figura import GRAFICAS_OK, WEBP_OK
 from telegram_api import telegram
 from usuarios import avisar_a_admins, registrar_comandos, usuarios
 
@@ -36,7 +35,7 @@ def bucle_principal():
     ultima_alerta = ultima_anomalia = 0.0
     while True:
         ultima_alerta = cada(CHECK_INTERVAL_SEC, revisar_alertas, ultima_alerta)
-        if gemelo.ACTIVO:
+        if GEMELO_ACTIVO:
             ultima_anomalia = cada(ANOMALIAS_INTERVAL_SEC, revisar_anomalias, ultima_anomalia)
 
         datos = telegram(

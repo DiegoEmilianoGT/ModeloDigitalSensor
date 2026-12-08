@@ -1,3 +1,5 @@
+#!/usr/bin/bash
+# Busca los nodos en la subred y escribe targets/<job>.json para Prometheus. Uso: descubrir_nodos.sh [--loop SEGUNDOS]
 set -uo pipefail
 
 for cmd in curl xargs mktemp grep sed sort; do
@@ -18,18 +20,29 @@ mkdir -p "$DIR" || {
   exit 1
 }
 
-declare -A NODOS=(  # node_id -> job de Prometheus
+# node_id -> job de Prometheus; solo los nodos que existen (un supermini va en el job bme280)
+declare -A NODOS=(
   ["bme280_esp32c3_01"]="bme280"
-  ["bme280_esp32c3_02"]="bme280"
-  ["bme280_esp32c3_03"]="bme280"
-  ["bme280_esp32c3_04"]="bme280"
-  ["bme280_esp32c3_05"]="bme280"
-  ["bme280_esp32c3_06"]="bme280"
   ["dht22_esp32c3_01"]="dht22"
-  ["supermini_esp32c3_01"]="bme280"  # BME280 y DHT22
+  ["dht22_esp32c3_02"]="dht22"
+  ["dht22_esp32c3_03"]="dht22"
+  ["dht22_esp32c3_04"]="dht22"
 )
+declare -A ULTIMO_AVISO=()  # node_id -> ultimo mensaje que se imprimio
 
 ahora() { date +%Y-%m-%d\ %H:%M:%S; }
+
+# imprime el estado de un nodo solo cuando cambia, no en cada vuelta
+avisar() {
+  local node_id="$1" mensaje="$2"
+  [ "${ULTIMO_AVISO[$node_id]:-}" = "$mensaje" ] && return
+  ULTIMO_AVISO[$node_id]="$mensaje"
+  case "$mensaje" in
+    ERROR*) echo "[$(ahora)] $mensaje" >&2 ;;
+    *) echo "[$(ahora)] $mensaje" ;;
+  esac
+}
+
 destinos_anteriores() {
   cat "$DIR"/*.json 2>/dev/null \
     | grep -oE '"targets": ?\["[^"]+"\], ?"labels": ?\{"nodo": ?"[^"]+"' \
@@ -66,17 +79,17 @@ escanear_una_vez() {
     job="${NODOS[$node_id]}"
     if [ -n "${encontrado[$node_id]:-}" ]; then
       destino="${encontrado[$node_id]}"
-      echo "[$(ahora)] NODO: '$node_id' IP: ${destino%:*}"
+      avisar "$node_id" "NODO: '$node_id' IP: ${destino%:*}"
     elif [ -n "${anterior[$node_id]:-}" ]; then
       destino="${anterior[$node_id]}"
       if [ -n "${usados[$destino]:-}" ]; then
-        echo "[$(ahora)] ERROR: '$node_id' no responde y su ultima IP (${destino%:*}) ya es de otro nodo" >&2
+        avisar "$node_id" "ERROR: '$node_id' no responde y su ultima IP (${destino%:*}) ya es de otro nodo"
         continue
       fi
       usados[$destino]=1
-      echo "[$(ahora)] ERROR: '$node_id' no responde, se conserva su ultima IP ${destino%:*}" >&2
+      avisar "$node_id" "ERROR: '$node_id' no responde, se conserva su ultima IP ${destino%:*}"
     else
-      echo "[$(ahora)] ERROR: no se encontró el nodo '$node_id'" >&2
+      avisar "$node_id" "ERROR: no se encontró el nodo '$node_id'"
       continue
     fi
     entrada="{\"targets\": [\"$destino\"], \"labels\": {\"nodo\": \"$node_id\"}}"
@@ -87,8 +100,7 @@ escanear_una_vez() {
     fi
   done
 
-
-  #reescribe los archivos de destino para cada job
+  # reescribe el archivo de cada job
   for job in $(printf '%s\n' "${NODOS[@]}" | sort -u); do
     printf '[%s]\n' "${entradas_por_job[$job]:-}" >"$DIR/$job.json.nuevo"
     mv "$DIR/$job.json.nuevo" "$DIR/$job.json"

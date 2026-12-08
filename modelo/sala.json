@@ -1,8 +1,11 @@
 {
   "nombre": "Sala de la red de sensores",
-  "fuente": "Plano 'Red de sensores DHT22' recibido el 2026-11-12. Solo estan acotados el largo, el ancho y la columna; el bloque central y las puertas se midieron sobre el dibujo, con unos 5 cm de margen.",
+  "fuente": "Plano 'Red de sensores DHT22' recibido el 2026-11-12. Solo estan acotados el largo, el ancho y la columna; las mesas y las puertas se midieron sobre el dibujo, con unos 5 cm de margen.",
+  "uso": "Oficina o laboratorio: mesas con computadoras donde trabaja gente sentada",
+  "marco": "ASHRAE 55 (confort de los ocupantes)",
+  "climatizacion": "Sin aire acondicionado; ventilacion natural por puertas y ventanas",
   "unidad": "m",
-  "origen": "esquina inferior izquierda del plano; x hacia la derecha, y hacia arriba",
+  "origen": "esquina inferior izquierda del plano; x hacia la derecha, y hacia arriba, z desde el piso",
   "largo": 10.92,
   "ancho": 4.92,
   "altura": 2.20,
@@ -14,7 +17,7 @@
       "contorno": [[0, 4.47], [0.56, 4.47], [0.56, 4.92], [0, 4.92]]
     },
     {
-      "nombre": "Bloque central",
+      "nombre": "Mesas con computadoras",
       "acotado": false,
       "contorno": [[2.10, 3.15], [6.20, 3.15], [6.20, 3.60], [6.80, 3.60], [6.80, 3.30], [8.30, 3.30],
                    [8.30, 1.65], [7.70, 1.65], [7.70, 1.95], [2.10, 1.95]]
@@ -25,8 +28,29 @@
     {"pared": "derecha", "bisagra": [10.92, 0], "cerrada": [10.92, 0.88], "abierta": [11.80, 0]},
     {"pared": "inferior", "bisagra": [9.11, 0], "cerrada": [8.27, 0], "abierta": [9.11, -0.84]}
   ],
+  "criterio_sensores": "ASHRAE 55 / ISO 7726 con ocupantes sentados: uno al centro y uno por muro, a 1.0 m hacia dentro del centro del muro y a 1.1 m de altura; el sexto al centro cerca del techo para ver la estratificacion. Si un muro tiene ventana, su nodo va a 1.0 m del centro de la ventana mas grande.",
+  "sensores": [
+    {"id": "N1", "zona": "centro", "x": 5.46, "y": 2.46, "z": 1.10, "estado": "propuesta", "nodo": null,
+     "nota": "sobre las mesas: en un soporte, lejos de monitores y gabinetes"},
+    {"id": "N2", "zona": "muro izquierdo", "x": 1.00, "y": 2.46, "z": 1.10, "estado": "propuesta", "nodo": null,
+     "nota": "a 1.10 m de las mesas"},
+    {"id": "N3", "zona": "muro derecho", "x": 9.92, "y": 2.46, "z": 1.10, "estado": "propuesta", "nodo": null,
+     "nota": "a 1.62 m de las mesas"},
+    {"id": "N4", "zona": "muro inferior", "x": 5.46, "y": 1.00, "z": 1.10, "estado": "propuesta", "nodo": null,
+     "nota": "a 0.95 m de las mesas"},
+    {"id": "N5", "zona": "muro superior", "x": 5.46, "y": 3.92, "z": 1.10, "estado": "propuesta", "nodo": null,
+     "nota": "pasillo angosto: queda a 0.77 m de las mesas"},
+    {"id": "N6", "zona": "centro, arriba", "x": 5.46, "y": 2.46, "z": 2.00, "estado": "propuesta", "nodo": null,
+     "nota": "encima de N1, para comparar con 1.1 m"}
+  ],
   "pendiente": [
-    "ubicacion de los sensores",
-    "que es el bloque central"
+    "medir la altura real (2.20 m es un supuesto)",
+    "ventanas: tamano, muro, orientacion y persianas",
+    "computadoras, monitores e iluminacion: cantidad y potencia",
+    "ocupacion tipica por horario",
+    "frecuencia de apertura de puertas y ventanas",
+    "materiales de muros y techo, y orientacion de la sala",
+    "contactos electricos cerca de cada posicion",
+    "colocar los nodos y medir su posicion real con +-5 cm"
   ]
 }

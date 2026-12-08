@@ -1,5 +1,5 @@
 [Unit]
-Description=Actualiza el dataset de sensores (ultimos 30 dias)
+Description=Actualiza el dataset de sensores (ultimos 30 dias) y los datos del exterior
 Wants=network-online.target
 After=network-online.target prometheus.service
 
@@ -8,3 +8,4 @@ Type=oneshot
 User=TOTO
 WorkingDirectory=/home/TOTO/DGTIC-RedAislada/RED-SENSORES/bme280-esp32c3/analisis
 ExecStart=/usr/bin/python3 /home/TOTO/DGTIC-RedAislada/RED-SENSORES/bme280-esp32c3/analisis/dataset.py
+ExecStart=/usr/bin/python3 /home/TOTO/DGTIC-RedAislada/RED-SENSORES/bme280-esp32c3/analisis/exterior.py

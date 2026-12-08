@@ -741,12 +741,15 @@ function dibujarSala() {
   croquis.replaceChildren();
 
   croquis.append(svg('polygon', {points: puntos(sala.contorno), fill: 'none', stroke: 'var(--tinta)', 'stroke-width': 2, 'stroke-linejoin': 'round'}));
+  const sensores = sala.sensores || [];
   for (const e of sala.elementos) {
     const xs = e.contorno.map(p => p[0]), ys = e.contorno.map(p => p[1]);
+    const izq = Math.min(...xs), abajo = Math.min(...ys), arriba = Math.max(...ys);
     croquis.append(svg('polygon', {points: puntos(e.contorno), fill: 'var(--lavado)', stroke: 'var(--tenue)'}));
-    if ((Math.max(...xs) - Math.min(...xs)) * escala > 7 * e.nombre.length) {  // el rotulo solo si cabe dentro
-      croquis.append(svg('text', {x: px((Math.min(...xs) + Math.max(...xs)) / 2), y: py((Math.min(...ys) + Math.max(...ys)) / 2) + 4,
-        'text-anchor': 'middle', class: 'rotulo'}, e.nombre));
+    // el rotulo va a la izquierda y solo si cabe antes del borde y del primer nodo
+    const tope = Math.min(Math.max(...xs), ...sensores.filter(s => s.x > izq && s.y > abajo && s.y < arriba).map(s => s.x - 0.2));
+    if ((tope - izq - 0.15) * escala > 7 * e.nombre.length) {
+      croquis.append(svg('text', {x: px(izq + 0.15), y: py((abajo + arriba) / 2) + 4, class: 'rotulo'}, e.nombre));
     }
   }
   for (const p of sala.puertas) {
@@ -757,6 +760,18 @@ function dibujarSala() {
       svg('line', {x1: hx, y1: hy, x2: ax, y2: ay, stroke: 'var(--tinta2)', 'stroke-width': 1.5}),
       svg('path', {d: `M${cx.toFixed(1)} ${cy.toFixed(1)}A${radio.toFixed(1)} ${radio.toFixed(1)} 0 0 ${horario ? 1 : 0} ${ax.toFixed(1)} ${ay.toFixed(1)}`,
         fill: 'none', stroke: 'var(--tenue)'}));
+  }
+
+  // nodos: punteados si la posicion es propuesta, rellenos con su color si ya estan colocados;
+  // los que comparten x, y (a distinta altura) van en un solo punto
+  const lugares = {};
+  for (const s of sensores) (lugares[s.x + ',' + s.y] = lugares[s.x + ',' + s.y] || []).push(s);
+  for (const grupo of Object.values(lugares)) {
+    const colocado = grupo.find(s => s.estado === 'colocado' && s.nodo), x = px(grupo[0].x), y = py(grupo[0].y);
+    const punto = svg('circle', {cx: x, cy: y, r: 6, 'stroke-width': 2, fill: colocado ? color(colocado.nodo) : 'var(--sup)',
+      stroke: colocado ? 'var(--sup)' : 'var(--acento)', 'stroke-dasharray': colocado ? null : '3 2'});
+    punto.append(svg('title', {}, grupo.map(s => `${s.id} · ${s.zona} · ${s.z.toFixed(2)} m` + (s.nodo ? ` · ${corto(s.nodo)}` : ' · propuesta')).join('\n')));
+    croquis.append(punto, svg('text', {x: x + 9, y: y - 7, class: 'rotulo'}, grupo.map(s => s.id).join(' · ')));
   }
 
   // cotas del largo (abajo) y del ancho (a la derecha), por fuera de los abatimientos
@@ -787,6 +802,14 @@ async function cargarSala() {
     return `${e.nombre.toLowerCase()} (${(Math.max(...xs) - Math.min(...xs)).toFixed(2)} × ${(Math.max(...ys) - Math.min(...ys)).toFixed(2)} m`
       + (e.acotado ? ')' : ', medido sobre el dibujo)');
   });
+  const sensores = sala.sensores || [], alturas = {};
+  for (const s of sensores) (alturas[s.z.toFixed(2)] = alturas[s.z.toFixed(2)] || []).push(s.id);
+  const colocados = sensores.filter(s => s.estado === 'colocado').length;
+  $('sala-nota').textContent = [
+    medidas.length ? `Medidas: ${medidas.join(', ')}.` : '',
+    sensores.length ? `Nodos: ${colocados} de ${sensores.length} colocados; los puntos punteados son posiciones propuestas`
+      + (sala.marco ? ` según ${sala.marco.split(' (')[0]}` : '') + ` (${Object.entries(alturas).map(([z, ids]) => `${ids.join(', ')} a ${z} m`).join('; ')}).` : '',
+  ].join(' ');
   $('sala').hidden = false;
   dibujarSala();
 }

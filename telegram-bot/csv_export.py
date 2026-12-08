@@ -1,7 +1,7 @@
 import csv
 import io
-import time
 import os
+import time
 from datetime import datetime
 
 from config import CSV_DIAS, CSV_METRICAS, CSV_PASO, CSV_VENTANA, ETIQUETAS, log
@@ -32,13 +32,14 @@ def leer_recuperadas(desde, offsets):
             if metrica in CSV_METRICAS:
                 columnas.append((indice, ubicacion, metrica, nombre_columna(ubicacion, metrica)))
         for fila in lector:
-            if fila[0] < limite:
+            if not fila or fila[0] < limite:
                 continue
             marca = int(datetime.strptime(fila[0], FORMATO_FECHA).timestamp())
             for indice, ubicacion, metrica, columna in columnas:
                 if indice < len(fila) and fila[indice] != "":
                     filas.setdefault(marca, {})[columna] = calibrar(offsets, ubicacion, metrica, float(fila[indice]))
     return filas
+
 
 def armar_csv():
     offsets = cargar_offsets()
@@ -80,11 +81,11 @@ def exportar_csv(chat_id):
         contenido = armar_csv()
     except prom.ERRORES as exc:
         log.warning("No se pudo generar CSV: %s", exc)
-        enviar_mensaje(chat_id, "No se pudo generar el CSV (Prometheus no respondio).")
+        enviar_mensaje(chat_id, "No se pudo generar el CSV (Prometheus no respondió).")
         return
     if contenido is None:
         enviar_mensaje(chat_id, "No hay datos para generar CSV.")
         return
     nombre = f"sensores_{datetime.now():%Y-%m-%d}.csv"
-    pie = f"Datos de sensores: ultimos {CSV_DIAS} dias"
+    pie = f"Datos de sensores: últimos {CSV_DIAS} días"
     enviar_archivo(chat_id, "sendDocument", "document", nombre, contenido, "text/csv", pie)

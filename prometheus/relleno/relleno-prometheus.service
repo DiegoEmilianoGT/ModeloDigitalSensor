@@ -1,0 +1,50 @@
+[Unit]
+Description=Carga en Prometheus las lecturas recuperadas del buffer de los nodos
+After=prometheus.service
+ConditionDirectoryNotEmpty=/var/spool/relleno-prometheus
+
+[Service]
+Type=oneshot
+User=prometheus
+Group=prometheus
+# copia instalada por root: el codigo del repositorio no se ejecuta con este usuario
+ExecStart=/usr/bin/python3 -I /usr/local/libexec/relleno-prometheus/cargar_bloques.py
+StateDirectory=relleno-prometheus
+StateDirectoryMode=0700
+UMask=0077
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=15min
+MemoryMax=1G
+
+# solo puede escribir en los datos de Prometheus y en la cola; sin red, sin /home y sin privilegios
+ProtectSystem=strict
+ReadWritePaths=/var/lib/prometheus /var/spool/relleno-prometheus
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateIPC=yes
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RemoveIPC=yes
+DevicePolicy=closed
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM

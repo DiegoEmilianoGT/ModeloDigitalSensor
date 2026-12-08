@@ -61,7 +61,7 @@ Las gráficas muestran hasta los últimos 10 min con esta página abierta.<br>
 </footer>
 </main>
 <script>
-const INTERVALO = 15000, MAX = 40, SVG = 'http://www.w3.org/2000/svg';
+const INTERVALO = 30000, MAX = 20, SVG = 'http://www.w3.org/2000/svg';
 // medida: [nombre, unidad, tramo minimo de la grafica para no exagerar el ruido]
 const MEDIDAS = {temperatura: ['Temperatura', '°C', 1], humedad: ['Humedad', '%', 2], presion: ['Presión', 'hPa', 1]};
 const SENSORES = {bme280: ['BME280', ['temperatura', 'humedad', 'presion']], dht22: ['DHT22', ['temperatura', 'humedad']]};

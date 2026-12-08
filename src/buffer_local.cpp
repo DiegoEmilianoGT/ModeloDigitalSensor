@@ -2,8 +2,8 @@
 
 #include <LittleFS.h>
 #include <time.h>
-#include <vector>
 #include <algorithm>
+#include <vector>
 
 #include "config.h"
 #include "salud.h"
@@ -28,15 +28,15 @@ static String nombreDelDia(time_t t) {
   return String(nombre);
 }
 
-static String rutaDe (const String& nombre){
-  return String (BUFFER_DIR) + "/" + nombre;
+static String rutaDe(const String& nombre) {
+  return String(BUFFER_DIR) + "/" + nombre;
 }
 
-static std::vector<String> archivosDelBuffer(){
+static std::vector<String> archivosDelBuffer() {
   std::vector<String> nombres;
   File dir = LittleFS.open(BUFFER_DIR);
   if (!dir || !dir.isDirectory()) return nombres;
-  for (File f = dir.openNextFile(); f; f = dir.openNextFile()){
+  for (File f = dir.openNextFile(); f; f = dir.openNextFile()) {
     String nombre = f.name();
     nombres.push_back(nombre.substring(nombre.lastIndexOf('/') + 1));
     f.close();
@@ -45,9 +45,8 @@ static std::vector<String> archivosDelBuffer(){
   return nombres;
 }
 
-// Si a la placa le cambian el NODO_ID, lo guardado era de otro nodo: se descarta
-// para que el servidor no se lo atribuya al nuevo.
-static void reclamarBuffer(){
+// si a la placa le cambian el NODO_ID, lo guardado era de otro nodo y se descarta
+static void reclamarBuffer() {
   String dueno;
   if (LittleFS.exists(BUFFER_DUENO)) {
     File f = LittleFS.open(BUFFER_DUENO, "r");
@@ -70,11 +69,11 @@ static void reclamarBuffer(){
   }
 }
 
-static void limpiarBuffer(){
+static void limpiarBuffer() {
   const String limite = nombreDelDia(time(nullptr) - (time_t)BUFFER_DIAS * 86400);
   std::vector<String> nombres = archivosDelBuffer();
   size_t i = 0;
-  while(i < nombres.size() && nombres[i] < limite) {
+  while (i < nombres.size() && nombres[i] < limite) {
     LittleFS.remove(rutaDe(nombres[i]));
     Serial.println("[Buffer] Borrado por antiguedad: " + nombres[i]);
     i++;
@@ -86,7 +85,7 @@ static void limpiarBuffer(){
   }
 }
 
-void iniciarBuffer(){
+void iniciarBuffer() {
   if (!LittleFS.begin(true)) {
     Serial.println("[Buffer] No se pudo montar LittleFS");
   }
@@ -96,14 +95,14 @@ void iniciarBuffer(){
   Serial.printf("[Buffer] Dias guardados: %u\n", (unsigned)archivosDelBuffer().size());
 }
 
-void guardarEnBuffer(){
+void guardarEnBuffer() {
   static unsigned long ultimoGuardado = 0;
   static String diaActual;
   const unsigned long ahora = millis();
   if (ultimoGuardado != 0 && ahora - ultimoGuardado < BUFFER_INTERVALO_MS) return;
   ultimoGuardado = ahora;
 
-  if(!horaValida()){
+  if (!horaValida()) {
     Serial.println("[Buffer] Hora no sincronizada todavia");
     return;
   }
@@ -112,56 +111,56 @@ void guardarEnBuffer(){
   const time_t marca = time(nullptr);
   String linea = String((unsigned long)marca);
 
-  #if defined(SENSOR_BME280)
-    if (bme.isValid()){
-      linea += "," + String(bme.temperature(), 2) + "," + String(bme.humidity(), 2) + "," + String(bme.pressureHpa(), 2);
-      hayDatoValido = true;
-    }else {
-      linea += ",,,";
-    }
-  #endif
-  #if defined(SENSOR_DHT22)
-    if (dht22.isValid()) {
-      linea += "," + String(dht22.temperature(), 2) + "," + String(dht22.humidity(), 2);
-      hayDatoValido = true;
-    } else {
-      linea += ",,";
-    }
-  #endif
+#if defined(SENSOR_BME280)
+  if (bme.isValid()) {
+    linea += "," + String(bme.temperature(), 2) + "," + String(bme.humidity(), 2) + "," + String(bme.pressureHpa(), 2);
+    hayDatoValido = true;
+  } else {
+    linea += ",,,";
+  }
+#endif
+#if defined(SENSOR_DHT22)
+  if (dht22.isValid()) {
+    linea += "," + String(dht22.temperature(), 2) + "," + String(dht22.humidity(), 2);
+    hayDatoValido = true;
+  } else {
+    linea += ",,";
+  }
+#endif
 
-    if (!hayDatoValido) return;
+  if (!hayDatoValido) return;
 
-    const String nombre = nombreDelDia(marca);
-    if (nombre != diaActual) {  // primera lectura del dia: buen momento para limpiar
-      diaActual = nombre;
-      limpiarBuffer();
-    }
+  const String nombre = nombreDelDia(marca);
+  if (nombre != diaActual) {  // primera lectura del dia: buen momento para limpiar
+    diaActual = nombre;
+    limpiarBuffer();
+  }
 
-    File f = LittleFS.open(rutaDe(nombre), "a");
-    if (!f){
-      Serial.println("[Buffer] No se pudo abrir el archivo");
-      return;
-    }
-    f.println(linea);
-    f.close();
-    medirBuffer();
-    Serial.println("[Buffer] Lectura guardada en " + nombre);
+  File f = LittleFS.open(rutaDe(nombre), "a");
+  if (!f) {
+    Serial.println("[Buffer] No se pudo abrir el archivo");
+    return;
+  }
+  f.println(linea);
+  f.close();
+  medirBuffer();
+  Serial.println("[Buffer] Lectura guardada en " + nombre);
 }
 
-void recorrerBufferDesde(unsigned long desde, const std::function<void(const String&)>& enviar){
+void recorrerBufferDesde(unsigned long desde, const std::function<void(const String&)>& enviar) {
   const String primerDia = nombreDelDia((time_t)desde);
   String bloque;
   bloque.reserve(1100);
-  for(const String& nombre : archivosDelBuffer()){
+  for (const String& nombre : archivosDelBuffer()) {
     if (nombre < primerDia) continue;
     File f = LittleFS.open(rutaDe(nombre), "r");
-    while (f && f.available()){
+    while (f && f.available()) {
       String linea = f.readStringUntil('\n');
       linea.trim();
       if (linea.isEmpty() || strtoul(linea.c_str(), nullptr, 10) <= desde) continue;
       bloque += linea;
       bloque += '\n';
-      if(bloque.length() >= 1024){
+      if (bloque.length() >= 1024) {
         enviar(bloque);
         bloque = "";
       }

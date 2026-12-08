@@ -1,9 +1,10 @@
 import json
+import os
 import re
 import time
 from datetime import datetime
 
-from config import ALERT_COOLDOWN_SEC, TITULOS, log
+from config import ALERT_COOLDOWN_SEC, ALERTAS_DEL_BOT, SILENCIO_PATH, TITULOS, log
 from comun import prometheus as prom
 from comun.nombres import acortar, etiqueta, sensor_extra
 from modelo import gemelo
@@ -11,15 +12,10 @@ from telegram_api import enviar_mensaje
 from texto import SANGRIA, esc
 from usuarios import avisar_a_admins, avisar_a_todos
 
-SILENCIO_POR_DEFECTO = 2 * 3600
-SILENCIO_MAXIMO = 7 * 86400
-DURACION_RE = re.compile(r"^(\d+)\s*(m|min|h|d)$")
-
 estado_alertas = {}
 ultimo_aviso = {}
-silencio_hasta = 0.0
 alertas_inicializadas = False
-estado_gemelo = None  #none hasta que se hace la primera revision
+estado_gemelo = None  # None hasta la primera revision
 
 
 def parsear_iso(iso):
@@ -48,7 +44,11 @@ def duracion(segundos):
 
 
 def silenciadas():
-    return time.time() < silencio_hasta
+    return os.path.exists(SILENCIO_PATH)
+
+
+def del_bot(alerta):
+    return alerta.get("labels", {}).get("alertname") in ALERTAS_DEL_BOT
 
 
 def clave_alerta(alerta):
@@ -85,10 +85,10 @@ def linea_alerta(info):
 
 def linea_resuelta(info):
     if info["nombre"] == "NodoCaido":
-        titulo, rotulo = f"Nodo recuperado: {info['nodo']}", "Estuvo caido"
+        titulo, rotulo = f"Nodo recuperado: {info['nodo']}", "Estuvo caído"
     else:
         titulo = f"Resuelto: {TITULOS.get(info['nombre'], info['nombre'])} - {info['nodo']}"
-        rotulo = "Duro"
+        rotulo = "Duró"
     texto = f"<b>{esc(titulo)}</b>"
     if info["desde_ts"]:
         texto += f"\n{SANGRIA}{rotulo} {duracion(time.time() - info['desde_ts'])}"
@@ -96,14 +96,19 @@ def linea_resuelta(info):
 
 
 def estado_silencio():
-    if silenciadas():
-        return f"Alertas silenciadas hasta las {hora_de(datetime.fromtimestamp(silencio_hasta))}. Usa /activar para reanudarlas."
-    return "Las alertas estan activas."
+    if not silenciadas():
+        return ""
+    try:
+        with open(SILENCIO_PATH, encoding="utf-8") as f:
+            desde = f" desde las {hora_de(datetime.fromtimestamp(json.load(f)['desde']))}"
+    except (OSError, ValueError, KeyError, TypeError):
+        desde = ""
+    return f"Alertas silenciadas{desde}. Usa /activar para reanudarlas."
 
 
 def formatear_alertas():
     try:
-        activas = [info_alerta(a) for a in prom.alertas()]
+        activas = [info_alerta(a) for a in prom.alertas() if del_bot(a)]
     except prom.ERRORES as exc:
         log.warning("No se pudo consultar las alertas: %s", exc)
         return "No se pudo contactar a Prometheus."
@@ -111,21 +116,19 @@ def formatear_alertas():
         linea_alerta(info) + ("" if info["estado"] == "firing" else " (pendiente)")
         for info in sorted(activas, key=lambda i: i["nombre"])
     ) or "Sin alertas activas."
-    return f"<b>Alertas</b>\n{cuerpo}\n\n{estado_silencio()}"
+    silencio = estado_silencio()
+    return f"<b>Alertas</b>\n{cuerpo}" + (f"\n\n{silencio}" if silencio else "")
 
 
 def revisar_alertas():
-    global alertas_inicializadas, silencio_hasta
-    if silencio_hasta and not silenciadas():
-        silencio_hasta = 0.0
-        avisar_a_todos("Termino el silencio: las alertas vuelven a avisarse.")
+    global alertas_inicializadas
     try:
         crudas = prom.alertas()
     except prom.ERRORES as exc:
         log.warning("No se pudo consultar las alertas: %s", exc)
         return  # no responde prometheus
 
-    firing = {clave_alerta(a): info_alerta(a) for a in crudas if a.get("state") == "firing"}
+    firing = {clave_alerta(a): info_alerta(a) for a in crudas if a.get("state") == "firing" and del_bot(a)}
     ahora = time.time()
 
     resueltas = []
@@ -163,11 +166,11 @@ def revisar_alertas():
 def texto_anomalia(serie):
     nombre = etiqueta(serie["nodo"], serie["sensor"])
     ultimo = next((p for p in reversed(serie["historial"]) if p[1] is not None and p[2] is not None), None)
-    texto = f"<b>Anomalia termica: {esc(nombre)}</b>"
+    texto = f"<b>Anomalía térmica: {esc(nombre)}</b>"
     if ultimo:
         _, medido, previsto, tolerancia, _ = ultimo
         texto += (f"\n{SANGRIA}Medido {medido:.1f} °C, el modelo esperaba {previsto:.1f} °C (tolerancia ±{tolerancia:.1f})"
-                  f"\n{SANGRIA}Revisa puertas, aire acondicionado o el propio sensor. Detalle en /gemelo")
+                  f"\n{SANGRIA}Revisa puertas, ventanas o el propio sensor. Detalle en /gemelo")
     return texto
 
 
@@ -184,7 +187,7 @@ def revisar_anomalias():
     anterior = estado_gemelo
     estado_gemelo = {(s["nodo"], s["sensor"]): s["estado"] for s in series}
     if anterior is None or silenciadas():
-        return  
+        return
     partes = []
     for s in series:
         antes = anterior.get((s["nodo"], s["sensor"]))
@@ -196,23 +199,23 @@ def revisar_anomalias():
         avisar_a_admins("\n\n".join(partes))
 
 
-def comando_silenciar(chat_id, args):
-    global silencio_hasta
-    segundos = SILENCIO_POR_DEFECTO
-    if args:
-        coincide = DURACION_RE.match("".join(args).lower())
-        if not coincide:
-            enviar_mensaje(chat_id, "Uso: /silenciar [30m|2h|1d]. Sin tiempo silencia 2 h.")
-            return
-        cantidad, unidad = int(coincide.group(1)), coincide.group(2)
-        segundos = cantidad * {"m": 60, "min": 60, "h": 3600, "d": 86400}[unidad]
-    segundos = min(max(segundos, 60), SILENCIO_MAXIMO)
-    silencio_hasta = time.time() + segundos
-    log.info("%s silencia las alertas %s", chat_id, duracion(segundos))
+def comando_silenciar(chat_id):
+    if not silenciadas():
+        temporal = SILENCIO_PATH + ".tmp"
+        with open(temporal, "w", encoding="utf-8") as f:
+            json.dump({"desde": time.time(), "por": chat_id}, f)
+        os.replace(temporal, SILENCIO_PATH)
+        log.info("%s silencia las alertas", chat_id)
     enviar_mensaje(chat_id, f"{estado_silencio()}\nLos comandos siguen funcionando.")
 
 
 def comando_activar(chat_id):
-    global silencio_hasta
-    silencio_hasta = 0.0
+    if not silenciadas():
+        enviar_mensaje(chat_id, "Las alertas ya estaban activas.")
+        return
+    try:
+        os.remove(SILENCIO_PATH)
+    except FileNotFoundError:
+        pass
+    log.info("%s activa las alertas", chat_id)
     enviar_mensaje(chat_id, "Alertas activadas.")
